@@ -1,0 +1,1766 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galdraz Triage v3 — Dynamic Branching Tree (Stage 0 → PRD-001 | PRD-002 | PRD-003)</title>
+  <script src="/static/vendor/bpmn-navigated-viewer.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131926;
+      --panel-2: #1a2234;
+      --border: #263147;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --s0: #38bdf8;
+      --s1: #f59e0b;
+      --s2: #10b981;
+      --s3: #ec4899;
+      --red: #ef4444;
+      --orange: #f59e0b;
+      --green: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+
+    header {
+      background: #0f1522;
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: .04em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: .15s;
+    }
+
+    button:hover {
+      border-color: #64748b;
+    }
+
+    button.primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: #1d4ed8;
+    }
+
+    button.s1-btn {
+      background: rgba(245, 158, 11, .15);
+      border-color: var(--s1);
+      color: #fcd34d;
+    }
+
+    button.s2-btn {
+      background: rgba(16, 185, 129, .15);
+      border-color: var(--s2);
+      color: #6ee7b7;
+    }
+
+    button.s3-btn {
+      background: rgba(236, 72, 153, .15);
+      border-color: var(--s3);
+      color: #f9a8d4;
+    }
+
+    button.danger {
+      background: rgba(239, 68, 68, .15);
+      border-color: var(--red);
+      color: #fca5a5;
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 20px 60px;
+    }
+
+    /* Branching Tree Router (Matches Galdraz Diagram) */
+    .tree-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .s0-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--s0);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: .15s;
+    }
+
+    .s0-bar.active {
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, .35);
+      border-color: var(--s0);
+    }
+
+    .branch-prompt {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      position: relative;
+    }
+
+    .branch-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .branch-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: .15s;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .branch-card.b-s1 {
+      border-top: 3px solid var(--s1);
+    }
+
+    .branch-card.b-s2 {
+      border-top: 3px solid var(--s2);
+    }
+
+    .branch-card.b-s3 {
+      border-top: 3px solid var(--s3);
+    }
+
+    .branch-card.active.b-s1 {
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, .35);
+      border-color: var(--s1);
+    }
+
+    .branch-card.active.b-s2 {
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, .35);
+      border-color: var(--s2);
+    }
+
+    .branch-card.active.b-s3 {
+      box-shadow: 0 0 0 2px rgba(236, 72, 153, .35);
+      border-color: var(--s3);
+    }
+
+    .branch-card h3 {
+      margin: 2px 0;
+      font-size: 14px;
+    }
+
+    .branch-card .meta {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .branch-card .ceiling {
+      font-size: 11px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      color: #cbd5e1;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    label.field input,
+    label.field select {
+      width: 100%;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th,
+    td {
+      border-bottom: 1px solid var(--border);
+      padding: 8px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: .03em;
+    }
+
+    .rag-group {
+      display: inline-flex;
+      gap: 4px;
+    }
+
+    .rag-pill {
+      padding: 3px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+    }
+
+    .rag-pill.on-GREEN {
+      background: rgba(34, 197, 94, .2);
+      border-color: var(--green);
+      color: #86efac;
+    }
+
+    .rag-pill.on-ORANGE {
+      background: rgba(245, 158, 11, .2);
+      border-color: var(--orange);
+      color: #fcd34d;
+    }
+
+    .rag-pill.on-RED {
+      background: rgba(239, 68, 68, .22);
+      border-color: var(--red);
+      color: #fca5a5;
+    }
+
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 8px;
+    }
+
+    .chip button {
+      border: none;
+      background: none;
+      padding: 0 2px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    details.ms-drop {
+      position: relative;
+      width: 100%;
+    }
+
+    details.ms-drop>summary {
+      list-style: none;
+      cursor: pointer;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+
+    details.ms-drop>summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.ms-drop[open]>summary {
+      border-color: var(--s0);
+    }
+
+    .ms-menu {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      z-index: 40;
+      background: #0f1522;
+      border: 1px solid var(--s0);
+      border-radius: 8px;
+      padding: 6px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, .55);
+      max-height: 230px;
+      overflow-y: auto;
+    }
+
+    .ms-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 6px;
+      border-radius: 5px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .ms-item:hover {
+      background: var(--panel-2);
+    }
+
+    .ms-actions {
+      display: flex;
+      justify-content: space-between;
+      padding-top: 6px;
+      margin-top: 4px;
+      border-top: 1px solid var(--border);
+    }
+
+    .ms-actions button {
+      font-size: 11px;
+      padding: 3px 8px;
+    }
+
+    .banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+
+    .banner.warn {
+      border-color: var(--orange);
+      background: rgba(245, 158, 11, .1);
+      color: #fde68a;
+    }
+
+    .banner.err {
+      border-color: var(--red);
+      background: rgba(239, 68, 68, .12);
+      color: #fecaca;
+    }
+
+    .banner.ok {
+      border-color: var(--green);
+      background: rgba(34, 197, 94, .12);
+      color: #bbf7d0;
+    }
+
+    .banner.info {
+      border-color: var(--s0);
+      background: rgba(56, 189, 248, .1);
+      color: #bae6fd;
+    }
+
+    .dept-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .dept-tab {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .dept-tab.active {
+      border-color: var(--s1);
+      background: rgba(245, 158, 11, .18);
+      color: #fde68a;
+    }
+
+    .q-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .q-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .q-controls {
+      display: grid;
+      grid-template-columns: 2fr 1.3fr 1.2fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    #bpmn-canvas {
+      width: 100%;
+      height: 420px;
+      background: #f8fafc;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .kpi {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .kpi .k-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .kpi .k-val {
+      font-size: 20px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    details.legend {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    details.legend summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--s0);
+    }
+
+    #toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #1e293b;
+      border: 1px solid var(--s0);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      display: none;
+      z-index: 99;
+    }
+
+    @media (max-width: 960px) {
+
+      .branch-grid,
+      .grid-2,
+      .grid-3,
+      .grid-4,
+      .kpi-row,
+      .q-controls {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="brand">
+      <span>GALDRAZ · TRIAGE v3</span>
+      <span class="badge">Branching Tree · OMG BPMN 2.0.2 · GOFE.exe Schema 2</span>
+      <span class="badge" id="case-badge">CASE-NEW</span>
+    </div>
+    <div class="toolbar">
+      <select id="harvester-select" style="max-width:220px;">
+        <option value="">Pull Warm Lead (Harvester DB)...</option>
+      </select>
+      <button onclick="pullHarvesterLead()">Pull Lead</button>
+      <select id="saved-cases-select" style="max-width:190px;">
+        <option value="">Load Saved Case...</option>
+      </select>
+      <button onclick="loadSelectedCase()">Load</button>
+      <button class="primary" onclick="saveCase()">Save Case (SQLite)</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- BRANCHING TREE ROUTER (Matches Galdraz Diagram) -->
+    <div class="tree-nav">
+      <div id="nav-s0" class="s0-bar active" onclick="switchView('S0')">
+        <div>
+          <div style="font-size:11px;color:var(--s0);font-weight:700;letter-spacing:.06em;">STAGE 0 · DISCOVERY</div>
+          <div style="font-size:14px;font-weight:700;">Qualification · Customer Need · Archetype & Product Routing ·
+            Commercial Authorization</div>
+        </div>
+        <div class="badge" id="s0-arch-badge">Archetype: DIST</div>
+      </div>
+      <div class="branch-prompt">↓ <strong>What does the customer need?</strong> Route directly to the appropriate
+        product based on existing evidence & requirements ↓</div>
+      <div class="branch-grid">
+        <div id="nav-s1" class="branch-card b-s1" onclick="routeToBranch('PRD-001')">
+          <div>
+            <div style="font-size:11px;color:var(--s1);font-weight:700;">PRD-001 · STAGE 1</div>
+            <h3>Assessment</h3>
+            <div class="meta">Understand the problem. OHI, evidence-based findings, risks & bottlenecks, prioritized
+              next steps.</div>
+          </div>
+          <div class="ceiling">Max stage: S1 · No detailed solution design or implementation.</div>
+        </div>
+        <div id="nav-s2" class="branch-card b-s2" onclick="routeToBranch('PRD-002')">
+          <div>
+            <div style="font-size:11px;color:var(--s2);font-weight:700;">PRD-002 · STAGE 2</div>
+            <h3>Roadmap & Documentation</h3>
+            <div class="meta">Design the solution. OMG BPMN 2.0.2, Dual-RACI, FMEA, ISO 9001 SOPs, LSW & 30/60/90d
+              roadmap.</div>
+          </div>
+          <div class="ceiling">Max stage: S2 · No execution of the operational rollout.</div>
+        </div>
+        <div id="nav-s3" class="branch-card b-s3" onclick="routeToBranch('PRD-003')">
+          <div>
+            <div style="font-size:11px;color:var(--s3);font-weight:700;">PRD-003 · STAGE 3</div>
+            <h3>Implementation</h3>
+            <div class="meta">Execute the solution. Tracks A/B/C/D, testing/validation, handover & atomic GOFE.exe
+              Schema 2 export.</div>
+          </div>
+          <div class="ceiling">Max stage: S3 · Execution within authorized scope & verified capability.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== STAGE 0: PRELIMINARY DISCOVERY ==================== -->
+    <section id="view-S0">
+      <div class="banner info">
+        <strong>Stage 0 Naming Discipline (Preliminary Discovery):</strong> Use strictly <em>Reported symptoms</em>,
+        <em>Initial hypotheses</em>, <em>Indicative severity</em>, and <em>Potential scope</em>. Never claim verified
+        findings or commit Pablo's technical hours before formal Stage 1 / review.
+      </div>
+
+      <details class="legend">
+        <summary>Commercial Executive Legend (Talking Points for Free 30–45 min Discovery Call)</summary>
+        <ul style="margin:8px 0 0;padding-left:18px;color:var(--muted);">
+          <li><strong>Goal:</strong> Map the company archetype, active departments (headcount + Green/Orange/Red
+            symptoms), and core work cycles so we can scope the exact right product branch without wasted questions.
+          </li>
+          <li><strong>Deliverable:</strong> Hand over the 1-page <strong>Preliminary Operational Overview</strong> PDF
+            as a crisp, non-pushy Call to Action.</li>
+          <li><strong>Direct Routing Rule:</strong> If the client has unverified symptoms → route to <strong>PRD-001
+              (Assessment)</strong>. If they already have verified evidence and need SOPs/BPMN → route directly to
+            <strong>PRD-002</strong>. If they have an approved design ready for rollout → route directly to
+            <strong>PRD-003</strong>.
+          </li>
+        </ul>
+      </details>
+
+      <div class="card">
+        <h2>0.1 Company Identity & Master APQC Archetype Switch</h2>
+        <div class="grid-4">
+          <label class="field">Company Name <input id="s0-company" placeholder="e.g., Nordic Flow AB"
+              oninput="syncStage0Meta()" /></label>
+          <label class="field">Country
+            <select id="s0-country" onchange="syncStage0Meta()">
+              <option value="SE">Sweden (SE)</option>
+              <option value="DK">Denmark (DK)</option>
+              <option value="ES">Spain (ES)</option>
+              <option value="NO">Norway (NO)</option>
+              <option value="DE">Germany (DE)</option>
+              <option value="PA">Panama (PA)</option>
+              <option value="CO">Colombia (CO)</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </label>
+          <label class="field">Total Employees Band
+            <select id="s0-employees" onchange="syncStage0Meta()">
+              <option value="10-25">10–25</option>
+              <option value="26-50" selected>26–50</option>
+              <option value="51-100">51–100</option>
+              <option value="101-250">101–250</option>
+              <option value="250+">250+</option>
+            </select>
+          </label>
+          <label class="field">Company Archetype (Master Tree Switch)
+            <select id="s0-archetype" onchange="onArchetypeChange()"></select>
+          </label>
+        </div>
+        <div class="grid-3" style="margin-top:10px;">
+          <label class="field">Primary Contact Name & Role <input id="s0-contact"
+              placeholder="e.g., Erik Lindqvist — COO" oninput="syncStage0Meta()" /></label>
+          <label class="field">Primary ERP / CRM Stack
+            <select id="s0-stack" onchange="syncStage0Meta()">
+              <option value="Fortnox + HubSpot">Fortnox + HubSpot</option>
+              <option value="Business Central / Dynamics">Microsoft Dynamics / Business Central</option>
+              <option value="SAP Business One / NetSuite">SAP B1 / NetSuite</option>
+              <option value="Odoo / Pipedrive">Odoo / Pipedrive</option>
+              <option value="Spreadsheets + Legacy ERP">Spreadsheets + Legacy ERP</option>
+              <option value="HubSpot + Stripe + Jira (SaaS)">HubSpot + Stripe + Jira (SaaS)</option>
+            </select>
+          </label>
+          <label class="field">Commercial Executive Lead <input id="s0-exec" value="Samuel"
+              oninput="syncStage0Meta()" /></label>
+        </div>
+      </div>
+
+      <div class="kpi-row" id="s0-vitals-bar">
+        <div class="kpi">
+          <div class="k-label">Preliminary Vital Score (Stage 0)</div>
+          <div class="k-val" id="s0-kpi-vital" style="color:var(--green);">100 / 100</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Vital Signs Reading (Non-Alarming)</div>
+          <div class="k-val" id="s0-kpi-band" style="font-size:15px;">Stable Baseline</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Total Reported Symptoms</div>
+          <div class="k-val" id="s0-kpi-syms">0</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Departments (Priority / Watch / Stable)</div>
+          <div class="k-val" id="s0-kpi-split" style="font-size:15px;">0 R · 0 O · 0 G</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>0.2 Tailored Departments Matrix <span class="badge" id="dept-arch-hint">Auto-populated by
+              Archetype</span></span>
+          <span style="display:flex;gap:6px;align-items:center;">
+            <select id="add-dept-select" style="font-size:12px;"></select>
+            <button onclick="addDepartmentRow()">+ Add Dept</button>
+          </span>
+        </h2>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:45px;">On</th>
+              <th style="width:190px;">Department</th>
+              <th style="width:85px;">Staff</th>
+              <th style="width:185px;">Auto Vital Status (0=G · 1-2=O · 3+=R)</th>
+              <th>Reported Symptom Categories (Multi-Select Checklist)</th>
+              <th style="width:65px;">Note</th>
+            </tr>
+          </thead>
+          <tbody id="s0-dept-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>0.3 Archetype Products & Work-Cycles</span>
+          <span style="display:flex;gap:6px;align-items:center;">
+            <select id="add-cycle-select" style="font-size:12px;"></select>
+            <button onclick="addWorkCycle()">+ Add Work-Cycle</button>
+          </span>
+        </h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Product / Work-Cycle</th>
+              <th style="width:140px;">Volume Band</th>
+              <th style="width:185px;">Indicative Status</th>
+              <th style="width:60px;"></th>
+            </tr>
+          </thead>
+          <tbody id="s0-cycles-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>0.4 Preliminary Operational Overview (1-Page CTA Preview)</span>
+          <span style="display:flex;gap:8px;">
+            <button onclick="refreshStage0Compilation()">Refresh Preview</button>
+            <button class="primary" onclick="downloadOverviewPdf()">Download 1-Page PDF</button>
+          </span>
+        </h2>
+        <div id="s0-overview-box" class="banner">Select RED/ORANGE departments above and click Refresh Preview.</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
+          <button class="s1-btn" onclick="routeToBranch('PRD-001')">Route Directly to PRD-001 (Stage 1: Assessment)
+            →</button>
+          <button class="s2-btn" onclick="routeToBranch('PRD-002')">Route Directly to PRD-002 (Stage 2: Roadmap & Docs)
+            →</button>
+          <button class="s3-btn" onclick="routeToBranch('PRD-003')">Route Directly to PRD-003 (Stage 3: Implementation)
+            →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 1: FORMAL ASSESSMENT (PRD-001) ==================== -->
+    <section id="view-S1" class="hidden">
+      <div class="banner warn">
+        <strong>PRD-001 · Stage 1 Formal Assessment (Maximum stage: S1 — No detailed solution design or
+          implementation):</strong>
+        Strict terminology: <em>Verified findings</em>, <em>Evidence-supported conclusions</em>, <em>Assessed
+          severity</em>, <em>Contracted scope</em>.
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="k-label">Stage 0 Vitals → Stage 1 OHI</div>
+          <div class="k-val" id="s1-kpi-ohi">—</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Surgical Questions</div>
+          <div class="k-val" id="s1-kpi-qcount">0</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Verified Contradictions</div>
+          <div class="k-val" id="s1-kpi-contra">0</div>
+        </div>
+        <div class="kpi">
+          <div class="k-label">Logged Hours / 40h Gate</div>
+          <div class="k-val" id="s1-kpi-hours">0.0h</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Department Interview Sessions (Per-Dept Profiles & Live Persistent Timers)</span>
+          <button class="primary" onclick="evaluateStage1()">Evaluate Stage 1 Findings</button>
+        </h2>
+        <div class="dept-tabs" id="s1-dept-tabs"></div>
+        <div id="s1-dept-profile-bar" class="grid-4"
+          style="margin-bottom:12px;background:var(--panel-2);padding:10px;border-radius:8px;border:1px solid var(--border);">
+        </div>
+        <div id="s1-questions-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>Hour-Gated Dynamic Rescoping (40h PRD-001 Baseline) & Hard Written Approval Lock</h2>
+        <div id="s1-hour-gate-box" class="banner">Log hours and evaluate Stage 1 to inspect the 40h Hour-Gate decision.
+        </div>
+        <div id="s1-courtesy-box" style="margin-bottom:10px;"></div>
+        <div class="grid-4" style="margin-top:8px;">
+          <label class="field">Action Type
+            <select id="appr-type">
+              <option value="RESCOPE_PRD001_FOCUSED">Rescope to PRD-001 Focused (Same Quote)</option>
+              <option value="ADDON_EXTRA_DEPARTMENT">Additional Department Add-On Fee</option>
+              <option value="ACCEPTANCE_S1_CLOSURE">Stage 1 Acceptance & Closure</option>
+            </select>
+          </label>
+          <label class="field">Client Approver Name <input id="appr-name" placeholder="Full Name & Title" /></label>
+          <label class="field">Written Reference (Email/Doc ID) <input id="appr-ref"
+              placeholder="e.g., Email 2026-12-12 14:20" /></label>
+          <div style="display:flex;align-items:flex-end;"><button class="primary" style="width:100%;"
+              onclick="recordWrittenApproval()">Lock Written Approval (SHA-256)</button></div>
+        </div>
+        <div id="s1-approvals-log" style="margin-top:10px;font-size:12px;color:var(--muted);"></div>
+      </div>
+
+      <div class="card">
+        <h2>Verified Findings, Contradictions & Stage 1 Closure</h2>
+        <div id="s1-results-box" class="banner">Run "Evaluate Stage 1 Findings" to compute Assessed Severity & Mirrored
+          Contradictions.</div>
+        <div style="display:flex;gap:10px;margin-top:10px;">
+          <button class="s1-btn" onclick="recordQuickClosure('ACCEPTANCE_S1_CLOSURE')">Accept & Close PRD-001 (Max
+            S1)</button>
+          <button class="s2-btn" onclick="routeToBranch('PRD-002', true)">Promote Verified Findings to PRD-002 (Stage 2)
+            →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 2: ROADMAP & DOCUMENTATION (PRD-002) ==================== -->
+    <section id="view-S2" class="hidden">
+      <div class="banner ok">
+        <strong>PRD-002 · Stage 2 Roadmap & Documentation (Maximum stage: S2 — No execution of operational
+          rollout):</strong>
+        OMG BPMN 2.0.2 interactive viewer + Dual-RACI validator + FMEA (Initial→Residual RPN) + ISO 9001 SOPs (`COM-002`
+        caps) + LSW.
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>OMG BPMN 2.0.2 Target Process Diagram (Interactive Offline bpmn-js)</span>
+          <span style="display:flex;gap:6px;">
+            <button onclick="zoomBpmn(1.15)">Zoom +</button>
+            <button onclick="zoomBpmn(0.85)">Zoom −</button>
+            <button onclick="fitBpmn()">Fit View</button>
+            <button class="primary" onclick="downloadBpmnXml()">Download .bpmn XML</button>
+          </span>
+        </h2>
+        <div id="bpmn-canvas"></div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Dual-RACI Matrix Validator (Hard Gate: Exactly 1 A & ≥ 1 R per Task)</span>
+          <button onclick="validateStage2Live()">Re-Validate Stage 2</button>
+        </h2>
+        <div id="s2-raci-status" class="banner"></div>
+        <div id="s2-raci-table-wrap" style="overflow-x:auto;"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>FMEA Risk Register (Initial → Clamped Residual RPN [1..10])</h2>
+          <div id="s2-fmea-wrap"></div>
+        </div>
+        <div class="card">
+          <h2>ISO 9001:2015 SOP Builder <span class="badge" id="s2-sop-cap-badge">COM-002 Cap</span></h2>
+          <div id="s2-sops-wrap"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Leader Standard Work (LSW)</h2>
+          <div id="s2-lsw-wrap"></div>
+        </div>
+        <div class="card">
+          <h2>30 / 60 / 90-Day Implementation Roadmap</h2>
+          <div id="s2-roadmap-wrap"></div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;">
+        <button class="s2-btn" onclick="recordQuickClosure('ACCEPTANCE_S2_CLOSURE')">Accept & Close PRD-002 (Max
+          S2)</button>
+        <button id="btn-promote-s3" class="s3-btn" onclick="routeToBranch('PRD-003', true)">Promote Approved Design to
+          PRD-003 (Stage 3) →</button>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 3: IMPLEMENTATION (PRD-003) ==================== -->
+    <section id="view-S3" class="hidden">
+      <div class="banner" style="border-color:var(--s3);background:rgba(236,72,153,.1);color:#fbcfe8;">
+        <strong>PRD-003 · Stage 3 Implementation (Maximum stage: S3 — Execution within authorized scope & verified
+          capability):</strong>
+        Tracks A/B/C/D classification, validation & handover checklist, and atomic <strong>GOFE.exe (Schema: 2)</strong>
+        export.
+      </div>
+
+      <div class="card">
+        <h2>Cumulative Assessment & Treatment Ledger (Stage 0 Vitals + Stage 1 Findings + Stage 2 Procedures)</h2>
+        <div id="s3-cumulative-bar" class="kpi-row"></div>
+        <div id="s3-ledger-wrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>PRD-003 Implementation Tracks (A / B / C / D)</h2>
+        <div id="s3-tracks-wrap"></div>
+        <div
+          style="margin-top:12px;display:flex;gap:18px;flex-wrap:wrap;padding:10px;background:var(--panel-2);border-radius:8px;border:1px solid var(--border);">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="s3-incorp" onchange="updateTrackDGate()" /> Legal Entity Post-Incorporation
+            Verified (Required for Track D)
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="s3-disclosure" onchange="updateTrackDGate()" /> Client Conflict-Disclosure Clause
+            Signed (Required for Track D)
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Testing, Validation, Training & Handover Checklist</h2>
+        <div id="s3-checklist-wrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>Atomic GOFE.exe Handoff Export (Strict "Schema": 2 + Sidecar + .bpmn)</h2>
+        <p style="color:var(--muted);margin-top:0;">Writes atomically via <code>.tmp → os.replace()</code> into
+          <code>data/gofe_export/import-inbox/</code>, <code>sidecars/</code>, and <code>bpmn/</code> for seamless
+          ingest into Pablo's <code>GOFE.exe</code>.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="primary" onclick="exportAtomicGofe()">Export Atomic GOFE.exe Package (Schema: 2)</button>
+          <button class="s3-btn" onclick="recordQuickClosure('ACCEPTANCE_S3_CLOSURE')">Accept & Close PRD-003 (Max
+            S3)</button>
+        </div>
+        <div id="s3-export-result" style="margin-top:10px;"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    let TREE = null;
+    let BPMN_VIEWER = null;
+    let TIMER_INTERVAL = null;
+    let ACTIVE_S1_DEPT = null;
+
+    const STATE = {
+      case_id: "GAL-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + Math.floor(100 + Math.random() * 900),
+      active_view: "S0",
+      stage0: {
+        company_name: "",
+        country: "SE",
+        total_employees: "26-50",
+        archetype: "DIST",
+        contact_name: "",
+        stack: "Fortnox + HubSpot",
+        commercial_exec: "Samuel",
+        selected_product_branch: "PRD-001",
+        departments: [],
+        work_cycles: [],
+      },
+      compiled_s1: null,
+      stage1: {
+        interviewees: {},
+        timers_sec: {},
+        responses: {},
+        evidence_states: {},
+        attributed_adjacent_depts: {},
+        hours_spent: 0,
+        hours_budgeted: 40,
+      },
+      stage1_eval: null,
+      stage2: null,
+      stage3: null,
+    };
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(window._tt);
+      window._tt = setTimeout(() => el.style.display = "none", 3200);
+    }
+
+    async function init() {
+      document.getElementById("case-badge").textContent = STATE.case_id;
+      const resp = await fetch("/api/v3/archetypes");
+      if (!resp.ok) {
+        document.getElementById("s0-overview-box").className = "banner err";
+        document.getElementById("s0-overview-box").innerHTML =
+          `<strong>BACKEND ERROR (HTTP ${resp.status}):</strong> Stale server detected on port 8790. Run <code>launch_triage.bat</code> to restart the v3 server.`;
+        return;
+      }
+      TREE = await resp.json();
+
+      // Populate Master Archetype Dropdown
+      const archSel = document.getElementById("s0-archetype");
+      archSel.innerHTML = Object.values(TREE.archetypes)
+        .map(a => `<option value="${a.code}">${a.code} — ${a.name}</option>`).join("");
+
+      // Populate Add Department dropdown
+      const deptSel = document.getElementById("add-dept-select");
+      deptSel.innerHTML = Object.values(TREE.departments)
+        .map(d => `<option value="${d.code}">${d.code} — ${d.name}</option>`).join("");
+
+      onArchetypeChange(true);
+      loadHarvesterList();
+      loadSavedCasesList();
+    }
+
+    async function loadHarvesterList() {
+      try {
+        const data = await (await fetch("/api/v3/harvester/leads")).json();
+        const sel = document.getElementById("harvester-select");
+        (data.leads || []).forEach(l => {
+          const opt = document.createElement("option");
+          opt.value = JSON.stringify(l);
+          opt.textContent = `${l.company_name} (${l.country || 'SE'} · VR ${l.vr007_score || 0})`;
+          sel.appendChild(opt);
+        });
+      } catch (e) { }
+    }
+
+    function pullHarvesterLead() {
+      const val = document.getElementById("harvester-select").value;
+      if (!val) return;
+      const l = JSON.parse(val);
+      document.getElementById("s0-company").value = l.company_name || "";
+      if (l.country) document.getElementById("s0-country").value = l.country;
+      syncStage0Meta();
+      toast("Pulled warm lead: " + l.company_name);
+    }
+
+    async function loadSavedCasesList() {
+      try {
+        const data = await (await fetch("/api/v3/cases")).json();
+        const sel = document.getElementById("saved-cases-select");
+        sel.innerHTML = `<option value="">Load Saved Case...</option>`;
+        (data.cases || []).forEach(c => {
+          const opt = document.createElement("option");
+          opt.value = c.case_id;
+          opt.textContent = `${c.case_id} · ${c.company_name}`;
+          sel.appendChild(opt);
+        });
+      } catch (e) { }
+    }
+
+    async function saveCase() {
+      syncStage0Meta();
+      const res = await fetch("/api/v3/cases/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          case_id: STATE.case_id,
+          company_name: STATE.stage0.company_name || "Unnamed Prospect",
+          current_stage: parseInt(STATE.active_view.replace("S", "")) || 0,
+          payload: STATE,
+        }),
+      });
+      if (res.ok) {
+        toast("Saved to SQLite: " + STATE.case_id);
+        loadSavedCasesList();
+      }
+    }
+
+    async function loadSelectedCase() {
+      const cid = document.getElementById("saved-cases-select").value;
+      if (!cid) return;
+      const data = await (await fetch("/api/v3/cases/" + encodeURIComponent(cid))).json();
+      if (data && data.payload && data.payload.stage0) {
+        Object.assign(STATE, data.payload);
+        document.getElementById("case-badge").textContent = STATE.case_id;
+        document.getElementById("s0-company").value = STATE.stage0.company_name || "";
+        document.getElementById("s0-country").value = STATE.stage0.country || "SE";
+        document.getElementById("s0-employees").value = STATE.stage0.total_employees || "26-50";
+        document.getElementById("s0-archetype").value = STATE.stage0.archetype || "DIST";
+        document.getElementById("s0-contact").value = STATE.stage0.contact_name || "";
+        document.getElementById("s0-stack").value = STATE.stage0.stack || "";
+        document.getElementById("s0-exec").value = STATE.stage0.commercial_exec || "Samuel";
+        renderStage0Departments();
+        renderStage0Cycles();
+        refreshStage0Compilation();
+        toast("Loaded case: " + cid);
+      }
+    }
+
+    function syncStage0Meta() {
+      STATE.stage0.company_name = document.getElementById("s0-company").value.trim();
+      STATE.stage0.country = document.getElementById("s0-country").value;
+      STATE.stage0.total_employees = document.getElementById("s0-employees").value;
+      STATE.stage0.archetype = document.getElementById("s0-archetype").value;
+      STATE.stage0.contact_name = document.getElementById("s0-contact").value.trim();
+      STATE.stage0.stack = document.getElementById("s0-stack").value;
+      STATE.stage0.commercial_exec = document.getElementById("s0-exec").value.trim();
+    }
+
+    function onArchetypeChange(silent = false) {
+      syncStage0Meta();
+      const code = STATE.stage0.archetype;
+      const arch = TREE.archetypes[code];
+      document.getElementById("s0-arch-badge").textContent = `Archetype: ${code} (${arch.name})`;
+      document.getElementById("dept-arch-hint").textContent = arch.apqc_scope;
+
+      // Auto-populate ONLY this archetype's default departments (start clean at GREEN / 0 symptoms)
+      STATE.stage0.departments = arch.default_departments.map((dc, i) => ({
+        code: dc,
+        name: TREE.departments[dc].name,
+        active: true,
+        headcount: i === 0 ? 3 : 8,
+        indicative_status: "GREEN",
+        symptoms: [],
+        exception_note: "",
+        show_note: false,
+      }));
+
+      // Populate archetype work-cycles dropdown + default 2 cycles
+      const cycSel = document.getElementById("add-cycle-select");
+      cycSel.innerHTML = arch.work_cycles.map(w => `<option value="${w}">${w}</option>`).join("");
+      STATE.stage0.work_cycles = arch.work_cycles.slice(0, 2).map((w, i) => ({
+        name: w, volume: "Medium (50-250/mo)", indicative_status: i === 0 ? "ORANGE" : "GREEN",
+      }));
+
+      renderStage0Departments();
+      renderStage0Cycles();
+      refreshStage0Compilation();
+      if (!silent) toast(`Switched tree to ${code} — ${arch.name}`);
+    }
+
+    let OPEN_SYMPTOM_ROW = null;
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("details.ms-drop")) {
+        document.querySelectorAll("details.ms-drop[open]").forEach(el => el.removeAttribute("open"));
+        OPEN_SYMPTOM_ROW = null;
+      }
+    });
+
+    function calcDeptAutoVital(symCount, catCount) {
+      const catN = Math.max(1, catCount || 5);
+      const ratio = Math.min(1, symCount / catN);
+      const vital = symCount === 0 ? 100 : Math.round(Math.max(15, 100 - ratio * 85));
+      const status = symCount === 0 ? "GREEN" : (symCount >= 3 || ratio >= 0.5 ? "RED" : "ORANGE");
+      return { status, vital };
+    }
+
+    function renderStage0Departments() {
+      const tb = document.getElementById("s0-dept-tbody");
+      tb.innerHTML = STATE.stage0.departments.map((d, idx) => {
+        const cat = TREE.departments[d.code] || { symptoms: [] };
+        const selected = d.symptoms || [];
+        const auto = calcDeptAutoVital(selected.length, cat.symptoms.length);
+        d.indicative_status = auto.status;
+        const isOpen = OPEN_SYMPTOM_ROW === idx ? "open" : "";
+        const summaryLabel = selected.length
+          ? `${selected.length} symptom${selected.length > 1 ? "s" : ""} selected`
+          : "Select reported symptom categories (multi-select)...";
+        const menuItems = cat.symptoms.map((s, si) => {
+          const checked = selected.includes(s) ? "checked" : "";
+          return `<label class="ms-item"><input type="checkbox" ${checked} onchange="toggleSymptom(${idx}, ${si}, this.checked)" /><span>${s}</span></label>`;
+        }).join("");
+        const chips = selected.map((s, si) =>
+          `<span class="chip">${s}<button onclick="removeSymptom(${idx},${si})">×</button></span>`
+        ).join("");
+        return `
+      <tr>
+        <td><input type="checkbox" ${d.active ? "checked" : ""} onchange="STATE.stage0.departments[${idx}].active=this.checked;refreshStage0Compilation()" /></td>
+        <td><strong>${d.code}</strong> · ${d.name}</td>
+        <td><input type="number" min="0" value="${d.headcount}" style="width:72px;" onchange="STATE.stage0.departments[${idx}].headcount=parseInt(this.value)||0;refreshStage0Compilation()" /></td>
+        <td>
+          <span class="rag-pill on-${auto.status}" style="display:inline-block;">${auto.status} · ${auto.vital}/100</span>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px;">${selected.length} of ${cat.symptoms.length} issues</div>
+        </td>
+        <td>
+          <details class="ms-drop" ${isOpen} ontoggle="if(this.open){OPEN_SYMPTOM_ROW=${idx}}else if(OPEN_SYMPTOM_ROW===${idx}){OPEN_SYMPTOM_ROW=null}">
+            <summary><span>${summaryLabel}</span><span style="color:var(--muted);">▾</span></summary>
+            <div class="ms-menu">
+              ${menuItems}
+              <div class="ms-actions">
+                <button type="button" onclick="selectAllSymptoms(${idx})">Select All</button>
+                <button type="button" onclick="clearSymptoms(${idx})">Clear</button>
+                <button type="button" class="primary" onclick="OPEN_SYMPTOM_ROW=null;renderStage0Departments()">Done</button>
+              </div>
+            </div>
+          </details>
+          <div class="chip-wrap">${chips}</div>
+          ${d.show_note ? `<input style="width:100%;margin-top:6px;font-size:12px;" placeholder="Exceptional case note only..." value="${d.exception_note || ''}" oninput="STATE.stage0.departments[${idx}].exception_note=this.value" />` : ""}
+        </td>
+        <td><button style="font-size:11px;padding:4px 7px;" onclick="STATE.stage0.departments[${idx}].show_note=!STATE.stage0.departments[${idx}].show_note;renderStage0Departments()">+ Note</button></td>
+      </tr>`;
+      }).join("");
+    }
+
+    function setDeptRag(idx, st) {
+      STATE.stage0.departments[idx].indicative_status = st;
+      renderStage0Departments();
+      refreshStage0Compilation();
+    }
+    function toggleSymptom(idx, symIdx, checked) {
+      const d = STATE.stage0.departments[idx];
+      const val = (TREE.departments[d.code]?.symptoms || [])[symIdx];
+      if (!val) return;
+      OPEN_SYMPTOM_ROW = idx;
+      if (checked) {
+        if (!d.symptoms.includes(val)) d.symptoms.push(val);
+      } else {
+        d.symptoms = d.symptoms.filter(s => s !== val);
+      }
+      renderStage0Departments();
+      refreshStage0Compilation();
+    }
+    function selectAllSymptoms(idx) {
+      const d = STATE.stage0.departments[idx];
+      d.symptoms = [...(TREE.departments[d.code]?.symptoms || [])];
+      OPEN_SYMPTOM_ROW = idx;
+      renderStage0Departments();
+      refreshStage0Compilation();
+    }
+    function clearSymptoms(idx) {
+      STATE.stage0.departments[idx].symptoms = [];
+      OPEN_SYMPTOM_ROW = idx;
+      renderStage0Departments();
+      refreshStage0Compilation();
+    }
+    function removeSymptom(idx, si) {
+      STATE.stage0.departments[idx].symptoms.splice(si, 1);
+      renderStage0Departments();
+      refreshStage0Compilation();
+    }
+    function addDepartmentRow() {
+      const dc = document.getElementById("add-dept-select").value;
+      if (STATE.stage0.departments.some(d => d.code === dc)) return toast(dc + " already in matrix.");
+      STATE.stage0.departments.push({
+        code: dc, name: TREE.departments[dc].name, active: true, headcount: 5,
+        indicative_status: "ORANGE", symptoms: [], exception_note: "", show_note: false,
+      });
+      renderStage0Departments();
+      refreshStage0Compilation();
+    }
+
+    function renderStage0Cycles() {
+      const tb = document.getElementById("s0-cycles-tbody");
+      tb.innerHTML = STATE.stage0.work_cycles.map((c, i) => `
+    <tr>
+      <td><strong>${c.name}</strong></td>
+      <td>
+        <select onchange="STATE.stage0.work_cycles[${i}].volume=this.value">
+          ${["Low (<50/mo)", "Medium (50-250/mo)", "High (250-1000/mo)", "Enterprise (1000+/mo)"].map(v =>
+        `<option ${c.volume === v ? 'selected' : ''}>${v}</option>`
+      ).join("")}
+        </select>
+      </td>
+      <td>
+        <div class="rag-group">
+          ${["GREEN", "ORANGE", "RED"].map(st =>
+        `<button class="rag-pill ${c.indicative_status === st ? 'on-' + st : ''}" onclick="STATE.stage0.work_cycles[${i}].indicative_status='${st}';renderStage0Cycles()">${st}</button>`
+      ).join("")}
+        </div>
+      </td>
+      <td><button class="danger" style="padding:3px 7px;" onclick="STATE.stage0.work_cycles.splice(${i},1);renderStage0Cycles()">×</button></td>
+    </tr>`).join("");
+    }
+
+    function addWorkCycle() {
+      const w = document.getElementById("add-cycle-select").value;
+      if (!w) return;
+      STATE.stage0.work_cycles.push({ name: w, volume: "Medium (50-250/mo)", indicative_status: "ORANGE" });
+      renderStage0Cycles();
+    }
+
+    async function refreshStage0Compilation() {
+      syncStage0Meta();
+      const res = await fetch("/api/v3/compile", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(STATE.stage0),
+      });
+      STATE.compiled_s1 = await res.json();
+      const ps = STATE.compiled_s1.potential_scope;
+      const ov = STATE.compiled_s1.preliminary_operational_overview;
+      const vt = STATE.compiled_s1.stage0_vitals || {};
+
+      // Update calm Preliminary Vital Signs KPI Bar
+      const vColor = vt.vital_color === "RED" ? "var(--red)" : (vt.vital_color === "ORANGE" ? "var(--orange)" : "var(--green)");
+      const vEl = document.getElementById("s0-kpi-vital");
+      vEl.textContent = `${vt.general_vital_score ?? 100} / 100`;
+      vEl.style.color = vColor;
+      document.getElementById("s0-kpi-band").textContent = vt.vital_band || "Stable Baseline";
+      document.getElementById("s0-kpi-syms").textContent = vt.total_symptoms_reported ?? 0;
+      document.getElementById("s0-kpi-split").textContent = `${vt.red_departments || 0} R · ${vt.orange_departments || 0} O · ${vt.green_departments || 0} G`;
+
+      document.getElementById("s0-overview-box").innerHTML = `
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+      <strong>${ov.document_title} — ${ov.company_name} (${ov.archetype_name}) · Vital Score: ${ov.general_vital_score}/100 (${ov.vital_band})</strong>
+      <span class="badge">Potential Scope: ${ps.tier} (~${ps.estimated_technical_hours}h) · Surgical Qs: ${ps.surgical_question_count} + ${ps.mirror_probe_count} Mirror Probes (Bank: ${ps.total_archetype_bank_size})</span>
+    </div>
+    <ul style="margin:4px 0 8px;padding-left:18px;">${ov.initial_hypotheses.map(h => `<li>${h}</li>`).join("")}</ul>
+    <div style="font-size:11.5px;color:var(--muted);">${ov.cta_note}</div>`;
+    }
+
+    async function downloadOverviewPdf() {
+      syncStage0Meta();
+      const res = await fetch("/api/v3/pdf/preliminary-overview", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(STATE.stage0),
+      });
+      const blob = await res.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `Galdraz_Preliminary_Overview_${STATE.stage0.company_name || 'Prospect'}.pdf`;
+      a.click();
+      toast("Downloaded 1-Page Preliminary Operational Overview PDF");
+    }
+
+    // ==================== BRANCHING NAVIGATION ====================
+    function switchView(viewId) {
+      STATE.active_view = viewId;
+      ["S0", "S1", "S2", "S3"].forEach(v => {
+        document.getElementById("view-" + v).classList.toggle("hidden", v !== viewId);
+        document.getElementById("nav-" + v.toLowerCase()).classList.toggle("active", v === viewId);
+      });
+    }
+
+    async function routeToBranch(productCode, isPromotion = false) {
+      STATE.stage0.selected_product_branch = productCode;
+      if (productCode === "PRD-001") {
+        await refreshStage0Compilation();
+        renderStage1();
+        switchView("S1");
+        loadApprovalsLog();
+      } else if (productCode === "PRD-002") {
+        const res = await fetch("/api/v3/seed-stage2", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ case_id: STATE.case_id, stage0: STATE.stage0, stage1_eval: isPromotion ? STATE.stage1_eval : null }),
+        });
+        STATE.stage2 = await res.json();
+        switchView("S2");
+        renderStage2();
+      } else if (productCode === "PRD-003") {
+        if (isPromotion && STATE.stage2 && STATE.stage2.raci_validation && !STATE.stage2.raci_validation.can_promote_to_stage3) {
+          return toast("BLOCKED: Fix Dual-RACI errors in Stage 2 before promoting to Stage 3.");
+        }
+        const res = await fetch("/api/v3/seed-stage3", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            stage0: STATE.stage0,
+            stage1_eval: STATE.stage1_eval,
+            stage2: isPromotion ? STATE.stage2 : null,
+          }),
+        });
+        STATE.stage3 = await res.json();
+        switchView("S3");
+        renderStage3();
+      }
+    }
+
+    // ==================== STAGE 1 RENDERING & TIMERS ====================
+    function renderStage1() {
+      const comp = STATE.compiled_s1;
+      if (!comp) return;
+      const allQs = [...comp.compiled_questions, ...comp.mirror_probes];
+      document.getElementById("s1-kpi-qcount").textContent = allQs.length;
+
+      const mods = [...new Set(allQs.map(q => q.module))];
+      if (!ACTIVE_S1_DEPT || !mods.includes(ACTIVE_S1_DEPT)) ACTIVE_S1_DEPT = mods[0] || null;
+
+      document.getElementById("s1-dept-tabs").innerHTML = mods.map(m => {
+        const cnt = allQs.filter(q => q.module === m).length;
+        const ans = allQs.filter(q => q.module === m && STATE.stage1.responses[q.id]).length;
+        return `<button class="dept-tab ${ACTIVE_S1_DEPT === m ? 'active' : ''}" onclick="ACTIVE_S1_DEPT='${m}';renderStage1()">${m} (${ans}/${cnt})</button>`;
+      }).join("");
+
+      if (!ACTIVE_S1_DEPT) {
+        document.getElementById("s1-questions-list").innerHTML = `<div class="banner">No RED/ORANGE departments flagged in Stage 0.</div>`;
+        return;
+      }
+
+      const prof = STATE.stage1.interviewees[ACTIVE_S1_DEPT] || { name: "", title: TREE.departments[ACTIVE_S1_DEPT]?.role || "", tenure: "" };
+      STATE.stage1.interviewees[ACTIVE_S1_DEPT] = prof;
+      const sec = STATE.stage1.timers_sec[ACTIVE_S1_DEPT] || 0;
+      const fmt = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+
+      document.getElementById("s1-dept-profile-bar").innerHTML = `
+    <label class="field">Interviewee (${ACTIVE_S1_DEPT}) <input value="${prof.name}" placeholder="Name" oninput="STATE.stage1.interviewees['${ACTIVE_S1_DEPT}'].name=this.value" /></label>
+    <label class="field">Role / Title <input value="${prof.title}" oninput="STATE.stage1.interviewees['${ACTIVE_S1_DEPT}'].title=this.value" /></label>
+    <label class="field">Manual Hours Logged (Total Case) <input type="number" step="0.5" min="0" value="${STATE.stage1.hours_spent}" onchange="STATE.stage1.hours_spent=parseFloat(this.value)||0;document.getElementById('s1-kpi-hours').textContent=STATE.stage1.hours_spent.toFixed(1)+'h';" /></label>
+    <div style="display:flex;align-items:flex-end;gap:6px;">
+      <button onclick="toggleDeptTimer('${ACTIVE_S1_DEPT}')">${TIMER_INTERVAL ? '⏸ Pause' : '▶ Timer'} (${fmt})</button>
+      <button onclick="addTimerToHours('${ACTIVE_S1_DEPT}')">+ Log</button>
+    </div>`;
+
+      const adjOpts = `<option value="NONE">Blame Attribution: None</option>` +
+        Object.values(TREE.departments).filter(d => d.code !== ACTIVE_S1_DEPT)
+          .map(d => `<option value="${d.code}">Blames: ${d.code} — ${d.name}</option>`).join("");
+
+      const deptQs = allQs.filter(q => q.module === ACTIVE_S1_DEPT);
+      document.getElementById("s1-questions-list").innerHTML = deptQs.map(q => {
+        const curAns = STATE.stage1.responses[q.id] || "";
+        const curEv = STATE.stage1.evidence_states[q.id] || "CLAIMED_UNVERIFIED";
+        const curBlame = STATE.stage1.attributed_adjacent_depts[q.id] || "NONE";
+        return `
+      <div class="q-card">
+        <div class="q-head">
+          <span><strong>${q.id}</strong> · <span class="badge">${q.axis}</span> ${q.is_mirror_probe ? '<span class="badge" style="color:#fcd34d;border-color:var(--s1);">MIRROR PROBE</span>' : ''}</span>
+          <span style="font-size:11px;color:var(--muted);">Artifact: ${q.artifact || 'System log'}</span>
+        </div>
+        <div>${q.text}</div>
+        <div class="q-controls">
+          <select onchange="STATE.stage1.responses['${q.id}']=this.value">
+            <option value="">— Select Answer —</option>
+            ${(q.options || []).map(o => `<option value="${o.code}" ${curAns === o.code ? 'selected' : ''}>${o.code}: ${o.label}</option>`).join("")}
+          </select>
+          <select onchange="STATE.stage1.evidence_states['${q.id}']=this.value">
+            ${["CLAIMED_UNVERIFIED", "OBSERVED_CONFIRMED", "OBSERVED_CONTRADICTED", "UNVERIFIED_TIMEOUT"].map(ev =>
+          `<option value="${ev}" ${curEv === ev ? 'selected' : ''}>Evidence: ${ev}</option>`
+        ).join("")}
+          </select>
+          <select onchange="STATE.stage1.attributed_adjacent_depts['${q.id}']=this.value">
+            ${adjOpts.replace(`value="${curBlame}"`, `value="${curBlame}" selected`)}
+          </select>
+        </div>
+      </div>`;
+      }).join("");
+    }
+
+    function toggleDeptTimer(dept) {
+      if (TIMER_INTERVAL) {
+        clearInterval(TIMER_INTERVAL); TIMER_INTERVAL = null;
+      } else {
+        TIMER_INTERVAL = setInterval(() => {
+          STATE.stage1.timers_sec[dept] = (STATE.stage1.timers_sec[dept] || 0) + 1;
+          if (STATE.active_view === "S1" && ACTIVE_S1_DEPT === dept) renderStage1();
+        }, 1000);
+      }
+      renderStage1();
+    }
+
+    function addTimerToHours(dept) {
+      const hrs = Math.round(((STATE.stage1.timers_sec[dept] || 0) / 3600) * 4) / 4 || 0.25;
+      STATE.stage1.hours_spent = +(STATE.stage1.hours_spent + hrs).toFixed(2);
+      document.getElementById("s1-kpi-hours").textContent = STATE.stage1.hours_spent.toFixed(1) + "h";
+      renderStage1();
+      toast(`Logged +${hrs}h to case tracker`);
+    }
+
+    async function evaluateStage1() {
+      const res = await fetch("/api/v3/evaluate-stage1", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage0: STATE.stage0, stage1: STATE.stage1 }),
+      });
+      STATE.stage1_eval = await res.json();
+      const ev = STATE.stage1_eval;
+      const s0Vital = STATE.compiled_s1?.stage0_vitals?.general_vital_score ?? "—";
+      document.getElementById("s1-kpi-ohi").textContent = `${s0Vital} → ${ev.ohi_score} / 100`;
+      document.getElementById("s1-kpi-contra").textContent = ev.contradictions.length;
+      document.getElementById("s1-kpi-hours").textContent = `${STATE.stage1.hours_spent.toFixed(1)}h / 40h`;
+
+      const hg = ev.hour_gate;
+      document.getElementById("s1-hour-gate-box").className = "banner " + (hg.action.includes("ADDITIONAL") ? "err" : hg.action.includes("FOCUSED") ? "warn" : "ok");
+      document.getElementById("s1-hour-gate-box").innerHTML = `<strong>Hour-Gate Decision:</strong> ${hg.action} — ${hg.rationale} (Written Customer Approval Required: <strong>${hg.client_approval_required ? 'YES' : 'NO'}</strong>)`;
+
+      document.getElementById("s1-courtesy-box").innerHTML = ev.courtesy_probes_triggered.length
+        ? `<div class="banner warn"><strong>Courtesy Discovery Probes Triggered (Structured Attribution):</strong><ul>` +
+        ev.courtesy_probes_triggered.map(p => `<li><strong>${p.target_department} (${p.target_department_name})</strong> ${p.out_of_contracted_scope ? '[OUT OF SCOPE]' : '[IN SCOPE]'}: ${p.probes.join(' | ')}</li>`).join("") + `</ul></div>`
+        : "";
+
+      document.getElementById("s1-results-box").innerHTML = `
+    <div><strong>Assessed Severity:</strong> ${ev.assessed_severity} · <strong>Answered:</strong> ${ev.total_answered} · <strong>Verified Findings (≤50 or Contradicted):</strong> ${ev.verified_findings.length}</div>
+    ${ev.contradictions.length ? `<ul style="margin:6px 0 0;color:#fca5a5;">${ev.contradictions.map(c => `<li><strong>${c.pair_id}</strong> (Δ=${c.delta}): ${c.description} — Verify: <em>${c.verification_artifact}</em></li>`).join("")}</ul>` : `<div style="margin-top:6px;color:var(--muted);">No mirrored contradictions ≥50 detected yet.</div>`}`;
+      toast("Stage 1 Formal Assessment evaluated");
+    }
+
+    async function recordWrittenApproval() {
+      const action_type = document.getElementById("appr-type").value;
+      const approver_name = document.getElementById("appr-name").value.trim();
+      const written_reference = document.getElementById("appr-ref").value.trim();
+      if (!approver_name || !written_reference) return toast("Approver Name & Written Reference are mandatory.");
+      const res = await fetch("/api/v3/approvals", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ case_id: STATE.case_id, action_type, approver_name, written_reference }),
+      });
+      if (res.ok) {
+        toast("Written customer approval locked (SHA-256 chained)");
+        loadApprovalsLog();
+      }
+    }
+
+    async function recordQuickClosure(actionType) {
+      const name = prompt("Enter Client Approver Name for Acceptance & Closure:");
+      if (!name) return;
+      const ref = prompt("Enter Written Approval Reference (Email / Signed SOW):");
+      if (!ref) return;
+      await fetch("/api/v3/approvals", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ case_id: STATE.case_id, action_type: actionType, approver_name: name, written_reference: ref }),
+      });
+      toast("Acceptance & Closure recorded (SHA-256 locked)");
+      loadApprovalsLog();
+    }
+
+    async function loadApprovalsLog() {
+      const data = await (await fetch("/api/v3/approvals/" + encodeURIComponent(STATE.case_id))).json();
+      document.getElementById("s1-approvals-log").innerHTML = (data.approvals || []).length
+        ? "<strong>Tamper-Evident Approval Log:</strong><br/>" + data.approvals.map(a =>
+          `• [${a.timestamp_utc.slice(0, 19)}Z] <strong>${a.action_type}</strong> by ${a.approver_name} (${a.written_reference}) · hash:${a.record_hash.slice(0, 12)}`
+        ).join("<br/>")
+        : "No written approvals locked yet for this case.";
+    }
+
+    // ==================== STAGE 2: BPMN-JS + RACI + FMEA + SOPs + LSW ====================
+    async function renderStage2() {
+      const s2 = STATE.stage2;
+      if (!s2) return;
+
+      // Render live interactive OMG BPMN 2.0.2 diagram with local bpmn-js
+      const canvas = document.getElementById("bpmn-canvas");
+      canvas.innerHTML = "";
+      if (window.BpmnJS) {
+        BPMN_VIEWER = new window.BpmnJS({ container: canvas });
+        try {
+          await BPMN_VIEWER.importXML(s2.bpmn_xml);
+          BPMN_VIEWER.get("canvas").zoom("fit-viewport");
+        } catch (err) {
+          canvas.innerHTML = `<div style="padding:16px;color:#b91c1c;">BPMN render error: ${err.message}</div>`;
+        }
+      }
+      renderStage2Tables();
+    }
+
+    function zoomBpmn(factor) {
+      if (!BPMN_VIEWER) return;
+      const c = BPMN_VIEWER.get("canvas");
+      c.zoom(c.zoom() * factor);
+    }
+    function fitBpmn() {
+      if (BPMN_VIEWER) BPMN_VIEWER.get("canvas").zoom("fit-viewport");
+    }
+    function downloadBpmnXml() {
+      if (!STATE.stage2) return;
+      const blob = new Blob([STATE.stage2.bpmn_xml], { type: "application/xml" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${STATE.case_id}_target_process.bpmn`;
+      a.click();
+    }
+
+    function renderStage2Tables() {
+      const s2 = STATE.stage2;
+      const rv = s2.raci_validation;
+      const stEl = document.getElementById("s2-raci-status");
+      stEl.className = "banner " + (rv.valid ? "ok" : "err");
+      stEl.innerHTML = rv.valid
+        ? `<strong>Dual-RACI PASSED:</strong> All ${rv.row_count} tasks have exactly 1 Accountable (A) and ≥1 Responsible (R). Ready for Stage 3.`
+        : `<strong>Dual-RACI BLOCKED:</strong> ${rv.blocking_errors.join(" | ")}`;
+      document.getElementById("btn-promote-s3").disabled = !rv.can_promote_to_stage3;
+
+      const cols = s2.raci_rows.length ? Object.keys(s2.raci_rows[0].assignments) : [];
+      document.getElementById("s2-raci-table-wrap").innerHTML = `
+    <table>
+      <thead><tr><th>BPMN Handoff Task</th>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead>
+      <tbody>
+        ${s2.raci_rows.map((r, ri) => `<tr><td>${r.task}</td>${cols.map(c => `
+          <td><select style="padding:3px 6px;font-size:11.5px;" onchange="STATE.stage2.raci_rows[${ri}].assignments['${c}']=this.value;validateStage2Live()">
+            ${["", "A", "R", "A/R", "C", "I"].map(v => `<option value="${v}" ${(r.assignments[c] || "") === v ? 'selected' : ''}>${v || "—"}</option>`).join("")}
+          </select></td>`).join("")}</tr>`).join("")}
+      </tbody>
+    </table>`;
+
+      document.getElementById("s2-fmea-wrap").innerHTML = `
+    <table>
+      <thead><tr><th>Failure Mode</th><th>Init RPN</th><th>Res RPN</th><th>Δ%</th></tr></thead>
+      <tbody>${(s2.fmea_register || []).map(f => `
+        <tr>
+          <td><strong>${f.id}</strong>: ${f.failure_mode}<div style="font-size:11px;color:var(--muted);">${f.control_action}</div></td>
+          <td style="color:#fca5a5;font-weight:700;">${f.initial_rpn}</td>
+          <td style="color:#86efac;font-weight:700;">${f.residual_rpn}</td>
+          <td>−${f.risk_reduction_pct}%</td>
+        </tr>`).join("")}</tbody>
+    </table>`;
+
+      const sc = s2.sop_cap_status;
+      document.getElementById("s2-sop-cap-badge").textContent = `COM-002 (${sc.tier}): ${sc.count}/${sc.cap} SOPs`;
+      document.getElementById("s2-sops-wrap").innerHTML = `
+    <table>
+      <thead><tr><th>SOP ID</th><th>Title & KPI</th><th>ISO Clause</th></tr></thead>
+      <tbody>${(s2.sops || []).map(s => `
+        <tr><td><strong>${s.sop_id}</strong></td><td>${s.title}<div style="font-size:11px;color:var(--muted);">KPI: ${s.kpi}</div></td><td>${s.iso_clause}</td></tr>`).join("")}</tbody>
+    </table>`;
+
+      document.getElementById("s2-lsw-wrap").innerHTML = `
+    <table><thead><tr><th>Role</th><th>Daily</th><th>Weekly</th></tr></thead>
+    <tbody>${(s2.lsw || []).map(l => `<tr><td><strong>${l.role}</strong></td><td>${l.daily}</td><td>${l.weekly}</td></tr>`).join("")}</tbody></table>`;
+
+      document.getElementById("s2-roadmap-wrap").innerHTML = `
+    <table><thead><tr><th>Wave</th><th>Execution Focus</th></tr></thead>
+    <tbody>${(s2.roadmap_30_60_90 || []).map(w => `<tr><td><strong>${w.wave}</strong></td><td>${w.focus}</td></tr>`).join("")}</tbody></table>`;
+    }
+
+    async function validateStage2Live() {
+      const res = await fetch("/api/v3/validate-stage2", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          raci_rows: STATE.stage2.raci_rows,
+          fmea_register: STATE.stage2.fmea_register,
+          sops: STATE.stage2.sops,
+          tier: STATE.stage2.sop_cap_status.tier,
+        }),
+      });
+      const data = await res.json();
+      STATE.stage2.raci_validation = data.raci_validation;
+      STATE.stage2.fmea_register = data.fmea_register;
+      STATE.stage2.sop_cap_status = data.sop_cap_status;
+      renderStage2Tables();
+    }
+
+    // ==================== STAGE 3: IMPLEMENTATION & GOFE.EXE EXPORT ====================
+    function renderStage3() {
+      const s3 = STATE.stage3;
+      if (!s3) return;
+      const cb = s3.cumulative_baseline || {};
+      document.getElementById("s3-cumulative-bar").innerHTML = `
+        <div class="kpi"><div class="k-label">Stage 0 Vital Score</div><div class="k-val">${cb.stage0_vital_score ?? '—'}/100</div></div>
+        <div class="kpi"><div class="k-label">Stage 1 Assessed OHI</div><div class="k-val">${cb.stage1_assessed_ohi ?? 'Direct Route'}</div></div>
+        <div class="kpi"><div class="k-label">Stage 2 FMEA Controls</div><div class="k-val">${cb.stage2_fmea_count ?? 0}</div></div>
+        <div class="kpi"><div class="k-label">Stage 2 ISO SOPs</div><div class="k-val">${cb.stage2_sops_count ?? 0}</div></div>`;
+
+      const ledger = s3.treatment_ledger || [];
+      document.getElementById("s3-ledger-wrap").innerHTML = ledger.length ? `
+        <table>
+          <thead><tr><th>Source</th><th>Issue / Finding</th><th>Treatment Action</th><th>Target</th><th>Status</th></tr></thead>
+          <tbody>${ledger.map((it, i) => `
+            <tr>
+              <td><span class="badge">${it.source}</span></td>
+              <td><strong>${it.id}</strong>: ${it.issue}</td>
+              <td>${it.treatment_action}</td>
+              <td style="font-size:11.5px;color:var(--muted);">${it.target_metric}</td>
+              <td>
+                <select style="padding:3px 6px;font-size:11.5px;" onchange="STATE.stage3.treatment_ledger[${i}].status=this.value">
+                  ${["PENDING", "IN_PROGRESS", "VERIFIED_TREATED"].map(st => `<option value="${st}" ${it.status === st ? 'selected' : ''}>${st}</option>`).join("")}
+                </select>
+              </td>
+            </tr>`).join("")}</tbody>
+        </table>` : `<div class="banner">No prior issues logged yet. Select symptoms in Stage 0 or evaluate Stage 1/2 to populate the treatment ledger.</div>`;
+
+      const trackDUnlocked = s3.post_incorporation_verified && s3.conflict_disclosure_signed;
+      document.getElementById("s3-tracks-wrap").innerHTML = `
+    <table>
+      <thead><tr><th>Enable</th><th>Track</th><th>Scope</th><th>Gate</th></tr></thead>
+      <tbody>${s3.tracks.map((t, i) => {
+        const disabled = t.gated && !trackDUnlocked;
+        return `<tr>
+          <td><input type="checkbox" ${t.enabled && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''} onchange="STATE.stage3.tracks[${i}].enabled=this.checked" /></td>
+          <td><strong>${t.track}</strong> · ${t.name}</td>
+          <td>${t.scope}</td>
+          <td>${t.gated ? (trackDUnlocked ? '<span class="badge" style="color:#86efac;">UNLOCKED</span>' : '<span class="badge" style="color:#fca5a5;">LOCKED (Post-Entity + Disclosure)</span>') : '<span class="badge">READY</span>'}</td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>`;
+
+      document.getElementById("s3-checklist-wrap").innerHTML = s3.validation_checklist.map((c, i) => `
+    <label style="display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;">
+      <input type="checkbox" ${c.done ? 'checked' : ''} onchange="STATE.stage3.validation_checklist[${i}].done=this.checked" /> ${c.item}
+    </label>`).join("");
+    }
+
+    function updateTrackDGate() {
+      STATE.stage3.post_incorporation_verified = document.getElementById("s3-incorp").checked;
+      STATE.stage3.conflict_disclosure_signed = document.getElementById("s3-disclosure").checked;
+      renderStage3();
+    }
+
+    async function exportAtomicGofe() {
+      const res = await fetch("/api/v3/export-gofe", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          case_id: STATE.case_id,
+          stage0: STATE.stage0,
+          stage1_eval: STATE.stage1_eval,
+          stage2: STATE.stage2,
+          stage3: STATE.stage3,
+        }),
+      });
+      const data = await res.json();
+      document.getElementById("s3-export-result").innerHTML = `
+    <div class="banner ok">
+      <strong>EXPORTED ATOMICALLY (GOFE.exe Schema: ${data.gofe_schema}):</strong><br/>
+      • GOFE Inbox JSON: <code>${data.files.gofe_schema2_json}</code><br/>
+      • Sidecar JSON: <code>${data.files.sidecar_json}</code><br/>
+      • OMG BPMN 2.0.2 XML (with DI): <code>${data.files.bpmn_xml}</code>
+    </div>`;
+      toast("Atomic GOFE.exe Schema 2 package exported");
+    }
+
+    init();
+  </script>
+</body>
+
+</html>

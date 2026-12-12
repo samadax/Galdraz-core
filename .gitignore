@@ -1,0 +1,30 @@
+# Python & Virtual Environment
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Local Runtime Data & Harvested Leads (GDPR: Never commit lead PII or local SQLite DBs)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/stage0_exports/
+data/gofe_export/
+
+# Epistemic Gate Run Logs, Secrets & Internal Workspace Rules
+epistemic_runs/
+epistemic_gates.local.yaml
+_meta/
+.agents/
+.env
+*.log
+
+# Local-Only Legacy Archives & Internal Founder/Legal/Commercial Drafts
+legacy/
+drafts/*
+!drafts/TRIAGE_DYNAMIC_BRANCHING_TREE_SPEC.md
+!drafts/GOFE_EXE_REVIEW_AND_INTEGRATION_SPEC.md
