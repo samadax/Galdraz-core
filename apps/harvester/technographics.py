@@ -447,13 +447,12 @@ def harvest_spain_gleif(
         "filter[entity.legalAddress.country]": "ES",
         "page[size]": min(max(limit, 1), 30),
     }
-    if query.strip():
-        params["filter[entity.legalName]"] = query.strip()
-    if city.strip():
-        params["filter[entity.legalAddress.city]"] = city.strip()
+    fulltext = " ".join(x for x in (query.strip(), city.strip()) if x).strip()
+    if fulltext:
+        params["filter[fulltext]"] = fulltext
     with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.api+json"}) as client:
         r = _get_with_backoff(client, url, params=params)
-        if r.status_code == 404:
+        if r.status_code in (400, 404):
             return []
         r.raise_for_status()
         prov = _make_provenance(str(r.url), r.status_code, r.content, "gleif_es_v1")
