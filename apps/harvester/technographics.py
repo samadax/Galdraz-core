@@ -269,15 +269,18 @@ def harvest_norway_brreg(
     limit: int = 20,
     auto_dns: bool = True,
     timeout: float = 15.0,
+    city: str = "",
 ) -> list[dict[str, Any]]:
     """Query Norway's official free Brønnøysundregistrene API + optional auto-DNS fingerprinting."""
     url = "https://data.brreg.no/enhetsregisteret/api/enheter"
-    params = {
+    params: dict[str, Any] = {
         "naeringskode": nace_prefix,
         "fraAntallAnsatte": min_employees,
         "tilAntallAnsatte": max_employees,
         "size": min(max(limit, 1), 50),
     }
+    if city.strip():
+        params["forretningsadresse.poststed"] = city.strip().upper()
     with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
         r = _get_with_backoff(client, url, params=params)
         r.raise_for_status()

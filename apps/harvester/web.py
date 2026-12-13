@@ -141,10 +141,8 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
                 min_employees=req.min_employees,
                 max_employees=req.max_employees,
                 limit=req.limit,
+                city=req.city.strip(),
             )
-            if req.city.strip():
-                cl = req.city.strip().lower()
-                records = [r for r in records if cl in (r.get("city") or "").lower()]
         elif src == "no_nav_jobs":
             records = harvest_norway_nav_jobs(
                 keyword=req.query.strip(),
@@ -188,7 +186,7 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
             elif st == "SKIPPED_SUPPRESSED":
                 skipped_suppressed += 1
 
-        db.finish_job(conn, job_id, status="COMPLETED", found=len(records), inserted=inserted)
+        db.finish_job(conn, job_id, status="COMPLETED", records_found=len(records), records_inserted=inserted)
         return {
             "status": "COMPLETED",
             "job_id": job_id,
@@ -202,7 +200,7 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
     except HTTPException:
         raise
     except Exception as exc:
-        db.finish_job(conn, job_id, status="FAILED", found=0, inserted=0, error_log=str(exc))
+        db.finish_job(conn, job_id, status="FAILED", records_found=0, records_inserted=0, error_log=str(exc))
         raise HTTPException(status_code=502, detail=f"Harvest failed: {exc}") from exc
     finally:
         conn.close()

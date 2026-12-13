@@ -176,3 +176,22 @@ def test_v3_email_patterns_and_change_radar_thresholds(tmp_path):
     types = {a["alert_type"] for a in alerts}
     assert {"NEW_TECH_ADDED", "HEADCOUNT_GROWTH", "LEADERSHIP_CHANGE", "SCORE_JUMP"} == types
     conn.close()
+
+
+def test_run_harvest_endpoint_end_to_end_mocked(monkeypatch):
+    """Regression test: /api/harvester/run must call finish_job(records_found=..., records_inserted=...) cleanly and return 200 + prospect_ids."""
+    from apps.harvester import web as hweb
+
+    fake = [{
+        "company_name": "Burgos Tech S.L.", "country": "ES", "city": "Burgos",
+        "reg_number": "ES-LEI-TEST999", "prequal_score": 24.0, "vr007_status": "PENDING_VERIFICATION",
+        "detected_erp_stack": "HubSpot", "friction_signals": [], "criteria_raw": {}, "criteria_points": {},
+        "hard_stops": {"has_named_sponsor": "UNVERIFIED"},
+    }]
+    monkeypatch.setattr(hweb, "harvest_spain_gleif", lambda **kw: fake)
+    res = h_client.post("/api/harvester/run", json={"source": "es_gleif", "query": "TECH", "city": "Burgos", "limit": 5})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "COMPLETED"
+    assert body["found"] == 1
+    assert len(body["prospect_ids"]) == 1
