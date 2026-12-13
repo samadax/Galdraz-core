@@ -100,8 +100,10 @@ def v3_list_harvester_leads() -> dict[str, Any]:
     conn.row_factory = sqlite3.Row
     try:
         rows = conn.execute(
-            "SELECT id, company_name, country, industry, vr007_score, status "
-            "FROM prospects ORDER BY vr007_score DESC LIMIT 50"
+            "SELECT id, company_name, country, city, nace_sector AS industry, "
+            "prequal_score AS vr007_score, vr007_status AS status, "
+            "detected_erp_stack, corporate_email, domain "
+            "FROM prospects ORDER BY prequal_score DESC LIMIT 50"
         ).fetchall()
         return {"leads": [dict(r) for r in rows]}
     except sqlite3.Error:

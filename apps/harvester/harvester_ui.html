@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Galdraz Harvester v2 — EU/Nordic Open-Source Lead Intelligence & GOFE Feeder</title>
+<style>
+  :root {
+    --bg: #0b0f17; --panel: #131926; --panel-2: #1a2234; --border: #263147;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --green: #22c55e; --orange: #f59e0b; --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 13.5px; }
+  header { background: #0f1522; border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 10px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+  .container { max-width: 1460px; margin: 0 auto; padding: 16px 20px 60px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+  .kpi .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .kpi .val { font-size: 20px; font-weight: 700; margin-top: 2px; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input, select, button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; font-weight: 600; }
+  button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+  button.green { background: rgba(34,197,94,.16); border-color: var(--green); color: #86efac; }
+  button.danger { background: rgba(239,68,68,.16); border-color: var(--red); color: #fca5a5; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { border-bottom: 1px solid var(--border); padding: 8px 7px; text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tab { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2); cursor: pointer; font-size: 12.5px; }
+  .tab.active { border-color: var(--accent); background: rgba(56,189,248,.14); color: #bae6fd; }
+  .pill { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); display: inline-block; margin: 1px 2px; }
+  #toast { position: fixed; bottom: 18px; right: 18px; background: #1e293b; border: 1px solid var(--accent); color: #fff; padding: 10px 14px; border-radius: 8px; display: none; z-index: 99; }
+  @media (max-width: 960px) { .grid-5, .kpi-row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>GALDRAZ · HARVESTER v2</span>
+    <span class="badge">100% Open-Source · €0 Public EU Registries · Passive DNS Technographics · VR-007 (Max 59.0)</span>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="/api/harvester/export/handshake-v1" style="text-decoration:none;"><button class="primary">Export GOFE Handshake v1 (JSON)</button></a>
+    <a href="/api/harvester/export/excel" style="text-decoration:none;"><button class="green">Export Multi-Sheet Excel (.xlsx)</button></a>
+  </div>
+</header>
+
+<div class="container">
+  <div class="kpi-row">
+    <div class="kpi"><div class="lbl">Total Prospects (SQLite WAL)</div><div class="val" id="k-total">0</div></div>
+    <div class="kpi"><div class="lbl">Outreach Queue (VR-007 ≥ 20)</div><div class="val" id="k-qual" style="color:var(--green);">0</div></div>
+    <div class="kpi"><div class="lbl">Low-Signal Review (&lt; 20)</div><div class="val" id="k-low" style="color:var(--orange);">0</div></div>
+    <div class="kpi"><div class="lbl">GDPR Art. 17 Suppressions</div><div class="val" id="k-sup">0</div></div>
+  </div>
+
+  <!-- RUN LIVE MULTI-COUNTRY HARVEST -->
+  <div class="card">
+    <h2>1. Run Free Official Registry Harvest (€0 Keyless Public APIs)</h2>
+    <div class="grid-5">
+      <label class="f">Registry / Country Source
+        <select id="h-source" onchange="onSourceChange()">
+          <option value="se_platsbanken">SE — Sweden Platsbanken (Hiring Intent)</option>
+          <option value="no_brreg">NO — Norway Brønnøysund (Official Registry)</option>
+          <option value="fi_prh">FI — Finland PRH Open Data (Official Registry)</option>
+          <option value="fr_sirene">FR — France INSEE SIRENE (Official Registry)</option>
+          <option value="dk_cvr">DK — Denmark CVR Lookup</option>
+        </select>
+      </label>
+      <label class="f">APQC Archetype Preset
+        <select id="h-arch" onchange="applyPreset()">
+          <option value="DIST">DIST — Distribution & Wholesale</option>
+          <option value="MFG">MFG — Light Manufacturing</option>
+          <option value="SAAS">SAAS — B2B SaaS & Software</option>
+          <option value="FLD">FLD — Field & Technical Services</option>
+          <option value="LOG">LOG — Logistics & 3PL</option>
+          <option value="PRO">PRO — Professional Services / Agency</option>
+        </select>
+      </label>
+      <label class="f">Query / NACE Prefix
+        <input id="h-query" value="orderkoordinator lager Fortnox Monitor" />
+      </label>
+      <label class="f">Batch Limit
+        <input id="h-limit" type="number" min="1" max="50" value="15" />
+      </label>
+      <div style="display:flex;align-items:flex-end;">
+        <button id="btn-run" class="primary" style="width:100%;" onclick="runHarvest()">▶ Run Live Harvest</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUICK PASSIVE DNS TECHNOGRAPHIC PROBE -->
+  <div class="card">
+    <h2>2. Instant Passive DNS Technographic Probe (MX/TXT — Zero Scraping, Zero CAPTCHA)</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input id="dns-domain" placeholder="e.g., fortnox.se or hubspot.com" style="min-width:280px;" />
+      <button onclick="runDnsProbe()">Fingerprint DNS Stack</button>
+      <span id="dns-out" style="color:var(--muted);font-size:12.5px;"></span>
+    </div>
+  </div>
+
+  <!-- PROSPECT PIPELINE TABLE -->
+  <div class="card">
+    <h2>
+      <span>3. Harvested Prospects Pipeline</span>
+      <div style="display:flex;gap:8px;">
+        <select id="filter-country" onchange="renderTable()">
+          <option value="">All Countries</option>
+          <option value="SE">SE</option><option value="NO">NO</option>
+          <option value="FI">FI</option><option value="FR">FR</option><option value="DK">DK</option>
+        </select>
+        <button onclick="loadAll()">Refresh</button>
+      </div>
+    </h2>
+    <div class="tabs">
+      <button id="tab-qual" class="tab active" onclick="setTab('qual')">Outreach Queue (≥ 20.0)</button>
+      <button id="tab-low" class="tab" onclick="setTab('low')">Low-Signal Review (&lt; 20.0 — Zero Silent Discards)</button>
+      <button id="tab-jobs" class="tab" onclick="setTab('jobs')">Scrape Jobs & Atomic Rollback</button>
+    </div>
+    <div id="table-wrap" style="overflow-x:auto;"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let PRESETS = null;
+let DATA = { prospects: [], jobs: [], suppressions_count: 0 };
+let ACTIVE_TAB = "qual";
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.style.display = "block";
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => el.style.display = "none", 3400);
+}
+
+async function init() {
+  PRESETS = await (await fetch("/api/harvester/presets")).json();
+  applyPreset();
+  await loadAll();
+}
+
+function onSourceChange() { applyPreset(); }
+
+function applyPreset() {
+  if (!PRESETS) return;
+  const src = document.getElementById("h-source").value;
+  const arch = document.getElementById("h-arch").value;
+  const qEl = document.getElementById("h-query");
+  if (src === "se_platsbanken") qEl.value = PRESETS.sweden_archetype_presets[arch] || "";
+  else if (src === "no_brreg") qEl.value = (PRESETS.norway_nace_presets[arch] || { nace: "46" }).nace;
+  else if (src === "fi_prh") qEl.value = arch === "SAAS" ? "Software" : "Logistics";
+  else if (src === "fr_sirene") qEl.value = arch === "SAAS" ? "logiciel saas" : "logistique distribution";
+  else qEl.value = "";
+}
+
+async function loadAll() {
+  DATA = await (await fetch("/api/harvester/prospects?min_score=0")).json();
+  const qual = DATA.prospects.filter(p => p.prequal_score >= 20);
+  const low = DATA.prospects.filter(p => p.prequal_score < 20);
+  document.getElementById("k-total").textContent = DATA.prospects.length;
+  document.getElementById("k-qual").textContent = qual.length;
+  document.getElementById("k-low").textContent = low.length;
+  document.getElementById("k-sup").textContent = DATA.suppressions_count;
+  renderTable();
+}
+
+function setTab(t) {
+  ACTIVE_TAB = t;
+  ["qual","low","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === t));
+  renderTable();
+}
+
+function renderTable() {
+  const wrap = document.getElementById("table-wrap");
+  if (ACTIVE_TAB === "jobs") {
+    wrap.innerHTML = `<table><thead><tr><th>Job ID</th><th>Source</th><th>Status</th><th>Found</th><th>Inserted</th><th>Started UTC</th><th>Action</th></tr></thead><tbody>` +
+      DATA.jobs.map(j => `<tr><td><code>${j.job_id}</code></td><td>${j.source}</td><td>${j.status}</td><td>${j.records_found}</td><td>${j.records_inserted}</td><td>${j.started_at}</td><td><button class="danger" onclick="rollbackJob('${j.job_id}')">Rollback</button></td></tr>`).join("") + `</tbody></table>`;
+    return;
+  }
+  const cFilter = document.getElementById("filter-country").value;
+  const rows = DATA.prospects.filter(p => {
+    if (cFilter && p.country !== cFilter) return false;
+    return ACTIVE_TAB === "qual" ? p.prequal_score >= 20 : p.prequal_score < 20;
+  });
+  wrap.innerHTML = `<table><thead><tr><th>Company</th><th>Country / City</th><th>Archetype</th><th>VR-007 (/59)</th><th>ERP & DNS Stack</th><th>Contact / Domain</th><th>Actions</th></tr></thead><tbody>` +
+    rows.map(p => `
+      <tr>
+        <td><strong>${p.company_name}</strong><div style="font-size:11px;color:var(--muted);">${p.reg_number || ''} · ${p.nace_sector || ''}</div></td>
+        <td>${p.country} · ${p.city || '—'}<div style="font-size:11px;color:var(--muted);">${p.employees_band || ''}</div></td>
+        <td><span class="pill" style="border-color:var(--accent);color:#bae6fd;">${p.archetype}</span></td>
+        <td><strong>${p.prequal_score}</strong><div style="font-size:10.5px;color:var(--muted);">${p.vr007_status}</div></td>
+        <td>${(p.detected_erp_stack || '—').split(',').filter(Boolean).map(x => `<span class="pill">${x.trim()}</span>`).join('') || '—'}</td>
+        <td>${p.domain || '—'}<div style="font-size:11px;color:var(--muted);">${p.corporate_email || ''}</div></td>
+        <td style="white-space:nowrap;">
+          <button onclick="enrichOne(${p.id})">DNS+Web Enrich</button>
+          <button class="danger" onclick="suppressOne('${(p.reg_number || p.domain || p.company_name).replace(/'/g,"")}')">GDPR Suppress</button>
+        </td>
+      </tr>`).join("") + `</tbody></table>`;
+}
+
+async function runHarvest() {
+  const btn = document.getElementById("btn-run");
+  btn.disabled = true; btn.textContent = "Harvesting...";
+  const src = document.getElementById("h-source").value;
+  const q = document.getElementById("h-query").value.trim();
+  const body = {
+    source: src,
+    query: q,
+    archetype_preset: document.getElementById("h-arch").value,
+    nace_prefix: src === "no_brreg" ? q : "46",
+    limit: parseInt(document.getElementById("h-limit").value) || 15,
+  };
+  try {
+    const res = await fetch("/api/harvester/run", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const d = await res.json();
+    if (!res.ok) toast("Error: " + (d.detail || res.status));
+    else toast(`Completed ${d.source}: found ${d.found}, inserted ${d.inserted}`);
+    await loadAll();
+  } finally {
+    btn.disabled = false; btn.textContent = "▶ Run Live Harvest";
+  }
+}
+
+async function enrichOne(id) {
+  toast("Running passive DNS + polite selectolax scan...");
+  const res = await fetch("/api/harvester/enrich/" + id, { method: "POST" });
+  const d = await res.json();
+  toast(d.status === "ENRICHED" ? `Enriched stack: ${d.merged_stack || 'none detected'}` : d.message);
+  await loadAll();
+}
+
+async function runDnsProbe() {
+  const dom = document.getElementById("dns-domain").value.trim();
+  if (!dom) return;
+  const d = await (await fetch("/api/harvester/dns-check?domain=" + encodeURIComponent(dom))).json();
+  document.getElementById("dns-out").innerHTML = d.dns_stack.length
+    ? d.dns_stack.map(x => `<span class="pill" style="border-color:var(--green);color:#86efac;">${x}</span>`).join("")
+    : "No known SaaS/ERP DNS TXT/MX signatures found.";
+}
+
+async function suppressOne(identifier) {
+  if (!confirm(`GDPR Art. 17: Store SHA-256 hash & permanently erase '${identifier}'?`)) return;
+  await fetch("/api/harvester/suppress", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier, reason: "Manual GDPR Art. 17 suppression from UI" }),
+  });
+  toast("Suppressed & erased: " + identifier);
+  await loadAll();
+}
+
+async function rollbackJob(jobId) {
+  if (!confirm(`Atomically rollback all prospects created by ${jobId}?`)) return;
+  const d = await (await fetch("/api/harvester/rollback/" + encodeURIComponent(jobId), { method: "POST" })).json();
+  toast(`Rolled back ${d.deleted_prospects} prospects`);
+  await loadAll();
+}
+
+init();
+</script>
+</body>
+</html>

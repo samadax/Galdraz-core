@@ -1,6 +1,6 @@
 # Galdraz Core — Modular Solutions Engineering Platform
 
-Private repository for **Galdraz | Solutions Engineering** (`samadax/Galdraz-core`).
+Public engineering repository for **Galdraz | Solutions Engineering** (`samadax/Galdraz-core`).
 
 ## Clean Modular Architecture (3-App Pipeline)
 
