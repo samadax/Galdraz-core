@@ -771,3 +771,204 @@ def build_harvester_excel_bytes(
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# 6. Harvester v3 Extensions: Token-Bucket Limiter, Leadership (/roller),
+#    Scandinavian Email Patterns + Passive MX/SPF/DMARC, & Norway NAV Jobs
+# ---------------------------------------------------------------------------
+_LAST_REGISTRY_CALL: dict[str, float] = {}
+
+
+def _rate_limit(bucket: str, max_per_sec: float = 5.0) -> None:
+    """Simple per-registry token-bucket pacing (<= 5 req/sec) to prevent IP throttling."""
+    min_interval = 1.0 / max(0.5, max_per_sec)
+    now = time.monotonic()
+    last = _LAST_REGISTRY_CALL.get(bucket, 0.0)
+    if (now - last) < min_interval:
+        time.sleep(min_interval - (now - last))
+    _LAST_REGISTRY_CALL[bucket] = time.monotonic()
+
+
+def _ascii_slug(part: str) -> str:
+    """Normalize Nordic/EU diacritics for corporate email pattern generation."""
+    s = (part or "").strip().lower()
+    repl = {"å": "a", "ä": "a", "æ": "ae", "ö": "o", "ø": "o", "ü": "u", "ñ": "n", "é": "e", "á": "a", "í": "i", "ó": "o", "ú": "u"}
+    for k, v in repl.items():
+        s = s.replace(k, v)
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def generate_corporate_email_patterns(full_name: str, domain: str) -> list[str]:
+    """Generate ranked Nordic/EU B2B corporate email candidates from a verified director name + domain."""
+    dom = extract_domain(domain)
+    parts = [p for p in (full_name or "").strip().split() if p]
+    if not dom or len(parts) < 2:
+        return []
+    first = _ascii_slug(parts[0])
+    last = _ascii_slug(parts[-1])
+    if not first or not last:
+        return []
+    return [
+        f"{first}.{last}@{dom}",
+        f"{first}@{dom}",
+        f"{first[0]}.{last}@{dom}",
+        f"{first[0]}{last}@{dom}",
+    ]
+
+
+def check_domain_deliverability(domain: str, timeout: float = 2.5) -> dict[str, Any]:
+    """100% passive DNS deliverability check (MX + SPF + DMARC — zero intrusive SMTP probing)."""
+    dom = extract_domain(domain)
+    if not dom:
+        return {"domain": "", "has_mx": False, "has_spf": False, "has_dmarc": False, "grade": "LOW"}
+    resolver = dns.resolver.Resolver()
+    resolver.lifetime = timeout
+    resolver.timeout = timeout
+    has_mx = False
+    has_spf = False
+    has_dmarc = False
+    try:
+        has_mx = len(list(resolver.resolve(dom, "MX"))) > 0
+    except Exception:
+        pass
+    try:
+        txts = [str(r) for r in resolver.resolve(dom, "TXT")]
+        has_spf = any("v=spf1" in t.lower() for t in txts)
+    except Exception:
+        pass
+    try:
+        dmarcs = [str(r) for r in resolver.resolve(f"_dmarc.{dom}", "TXT")]
+        has_dmarc = any("v=dmarc1" in t.lower() for t in dmarcs)
+    except Exception:
+        pass
+
+    if has_mx and has_spf and has_dmarc:
+        grade = "HIGH"
+    elif has_mx and (has_spf or has_dmarc):
+        grade = "MEDIUM"
+    elif has_mx:
+        grade = "BASIC"
+    else:
+        grade = "LOW"
+    return {"domain": dom, "has_mx": has_mx, "has_spf": has_spf, "has_dmarc": has_dmarc, "grade": grade}
+
+
+def fetch_norway_leadership(org_nr: str, timeout: float = 10.0) -> dict[str, Any]:
+    """Fetch verified Managing Director (Daglig leder) & Board Chair (Styreleder) from
+    Norway's official free Brønnøysundregistrene `/roller` API (<= 5 req/sec paced)."""
+    digits = re.sub(r"\D", "", org_nr or "")
+    if len(digits) != 9:
+        return {"org_nr": digits, "ceo_name": "", "ceo_title": "", "chair_name": ""}
+    _rate_limit("brreg_no", max_per_sec=5.0)
+    url = f"https://data.brreg.no/enhetsregisteret/api/enheter/{digits}/roller"
+    with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
+        r = _get_with_backoff(client, url)
+        if r.status_code != 200:
+            return {"org_nr": digits, "ceo_name": "", "ceo_title": "", "chair_name": ""}
+        data = r.json()
+
+    ceo_name, ceo_title, chair_name = "", "", ""
+    for grp in data.get("rollegrupper") or []:
+        for role in grp.get("roller") or []:
+            if role.get("avregistrert"):
+                continue
+            rtype = ((role.get("type") or {}).get("kode") or "").upper()
+            pers = role.get("person") or {}
+            if pers.get("erDoed"):
+                continue
+            navn = pers.get("navn") or {}
+            full = " ".join(x for x in (navn.get("fornavn"), navn.get("mellomnavn"), navn.get("etternavn")) if x).strip()
+            if not full:
+                continue
+            if rtype == "DAGL" and not ceo_name:
+                ceo_name, ceo_title = full, "Daglig leder (CEO)"
+            elif rtype == "LEDE" and not chair_name:
+                chair_name = full
+    if not ceo_name and chair_name:
+        ceo_name, ceo_title = chair_name, "Styreleder (Board Chair)"
+    return {"org_nr": digits, "ceo_name": ceo_name, "ceo_title": ceo_title, "chair_name": chair_name}
+
+
+def harvest_norway_nav_jobs(
+    keyword: str = "",
+    city: str = "",
+    limit: int = 15,
+    auto_dns: bool = True,
+    timeout: float = 15.0,
+) -> list[dict[str, Any]]:
+    """Harvest live Norwegian hiring-intent signals from Norway's official free NAV Job Vacancy Feed
+    (`pam-stilling-feed.nav.no`) using its open public token."""
+    _rate_limit("nav_no", max_per_sec=3.0)
+    with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
+        tok_r = _get_with_backoff(client, "https://pam-stilling-feed.nav.no/api/publicToken")
+        tok_r.raise_for_status()
+        # Extract JWT token from plain-text response
+        m = re.search(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", tok_r.text)
+        if not m:
+            return []
+        from datetime import timedelta as _td
+        from email.utils import format_datetime as _fmt_dt
+        jwt = m.group(0)
+        ims = _fmt_dt(datetime.now(timezone.utc) - _td(days=3), usegmt=True)
+        hdrs = {"Authorization": f"Bearer {jwt}", "Accept": "application/json", "If-Modified-Since": ims}
+        feed_r = client.get("https://pam-stilling-feed.nav.no/api/v1/feed", headers=hdrs)
+        feed_r.raise_for_status()
+        prov = _make_provenance(str(feed_r.url), feed_r.status_code, feed_r.content, "nav_jobs_no_v1")
+        data = feed_r.json()
+        items = list(data.get("items") or [])
+
+    kw_low = (keyword or "").strip().lower()
+    city_low = (city or "").strip().lower()
+    results: list[dict[str, Any]] = []
+    seen_orgs: set[str] = set()
+
+    for it in items:
+        ad = it.get("_feed_entry") or {}
+        if ad.get("status") != "ACTIVE":
+            continue
+        name = (ad.get("businessName") or (ad.get("employer") or {}).get("name") or "").strip()
+        if not name:
+            continue
+        org_nr = re.sub(r"\D", "", str((ad.get("employer") or {}).get("orgnr") or ""))
+        dedup_key = org_nr or name.lower()
+        if dedup_key in seen_orgs:
+            continue
+        title = (ad.get("title") or it.get("title") or "").strip()
+        desc = (it.get("content_text") or ad.get("description") or "").strip()
+        ad_city = (ad.get("municipal") or "").title()
+        blob = f"{name} {title} {desc} {ad_city}".lower()
+        if kw_low and not any(tok in blob for tok in kw_low.split()):
+            continue
+        if city_low and city_low not in ad_city.lower():
+            continue
+        seen_orgs.add(dedup_key)
+
+        domain = extract_domain((ad.get("employer") or {}).get("homepage") or "")
+        dns_stack = fingerprint_domain_dns(domain) if (auto_dns and domain) else []
+        archetype = classify_apqc_archetype("", f"{name} {title} {desc}", dns_stack)
+        scored = prequalify_prospect(
+            company_name=name,
+            country="NO",
+            city=ad_city,
+            source_text=f"{title}\n{desc[:3000]}",
+            has_active_ops_job=True,
+            detected_erps=dns_stack or None,
+        )
+        scored.update({
+            "company_name": name,
+            "country": "NO",
+            "city": ad_city,
+            "nace_sector": "",
+            "reg_number": f"NO-{org_nr}" if org_nr else "",
+            "domain": domain,
+            "detected_erp_stack": ", ".join(sorted(set(normalize_stack_list(scored.get("detected_erp_stack")) + dns_stack))),
+            "gdpr_source_url": it.get("url") or "https://arbeidsplassen.nav.no/",
+            "archetype": archetype,
+            "evidence_provenance": prov,
+            "idempotency_key": f"harvester:NO:nav:{org_nr or hashlib.md5(name.encode()).hexdigest()[:8]}",
+        })
+        results.append(scored)
+        if len(results) >= limit:
+            break
+    return results

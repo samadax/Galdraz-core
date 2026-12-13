@@ -26,11 +26,15 @@ from .technographics import (
     build_gofe_python_dispatch_bundle,
     build_harvester_excel_bytes,
     build_harvester_handshake_v1,
+    check_domain_deliverability,
     classify_apqc_archetype,
+    fetch_norway_leadership,
     fingerprint_domain_dns,
+    generate_corporate_email_patterns,
     harvest_finland_prh,
     harvest_france_sirene,
     harvest_norway_brreg,
+    harvest_norway_nav_jobs,
     harvest_spain_gleif,
     lookup_gleif_lei,
     normalize_stack_list,
@@ -46,8 +50,9 @@ app = FastAPI(
 
 
 class HarvestRequest(BaseModel):
-    source: str  # se_platsbanken | no_brreg | fi_prh | fr_sirene | dk_cvr
+    source: str  # se_platsbanken | no_brreg | no_nav_jobs | fi_prh | fr_sirene | es_gleif | dk_cvr
     query: str = ""
+    city: str = ""
     archetype_preset: str = "DIST"
     nace_prefix: str = "46"
     min_employees: int = 15
@@ -102,11 +107,17 @@ def list_prospects(min_score: float = 0.0, country: str = "") -> dict[str, Any]:
             for j in conn.execute("SELECT * FROM scrape_jobs ORDER BY started_at DESC LIMIT 15").fetchall()
         ]
         sup_cnt = conn.execute("SELECT COUNT(*) FROM suppression_list").fetchone()[0]
+        alerts = [
+            dict(a)
+            for a in conn.execute("SELECT * FROM change_alerts ORDER BY id DESC LIMIT 50").fetchall()
+        ]
         return {
             "total": len(rows),
             "suppressions_count": sup_cnt,
+            "alerts_count": len(alerts),
             "prospects": rows,
             "jobs": jobs,
+            "alerts": alerts,
         }
     finally:
         conn.close()
@@ -129,6 +140,15 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
                 max_employees=req.max_employees,
                 limit=req.limit,
             )
+            if req.city.strip():
+                cl = req.city.strip().lower()
+                records = [r for r in records if cl in (r.get("city") or "").lower()]
+        elif src == "no_nav_jobs":
+            records = harvest_norway_nav_jobs(
+                keyword=req.query.strip(),
+                city=req.city.strip(),
+                limit=req.limit,
+            )
         elif src == "fi_prh":
             q = req.query.strip() or "Logistics"
             records = harvest_finland_prh(name_query=q, limit=req.limit)
@@ -149,9 +169,16 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
 
         inserted = 0
         skipped_suppressed = 0
+        alerts_triggered = 0
         for rec in records:
             st = db.upsert_prospect(conn, rec, job_id)
-            if st == "INSERTED":
+            if isinstance(st, tuple):
+                was_inserted, pid = st
+                if was_inserted:
+                    inserted += 1
+                if pid:
+                    alerts_triggered += len(db.record_snapshot_and_detect_changes(conn, pid))
+            elif st == "INSERTED":
                 inserted += 1
             elif st == "SKIPPED_SUPPRESSED":
                 skipped_suppressed += 1
@@ -164,6 +191,7 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
             "found": len(records),
             "inserted": inserted,
             "skipped_suppressed": skipped_suppressed,
+            "alerts_triggered": alerts_triggered,
         }
     except HTTPException:
         raise
@@ -183,21 +211,45 @@ def enrich_prospect(prospect_id: int) -> dict[str, Any]:
             raise HTTPException(status_code=404, detail="Prospect not found")
         d = dict(row)
         dom = d.get("domain") or ""
-        if not dom:
-            return {"status": "NO_DOMAIN", "prospect_id": prospect_id, "message": "Prospect has no corporate domain yet."}
+        reg = d.get("reg_number") or ""
+        country = (d.get("country") or "").upper()
 
-        scan = scan_corporate_site_polite(dom)
-        existing_erps = [x.strip() for x in (d.get("detected_erp_stack") or "").split(",") if x.strip()]
+        # 1. Leadership lookup via official free registry (Norway brreg /roller)
+        contact_name = d.get("public_contact_name") or ""
+        contact_title = d.get("public_contact_title") or ""
+        leadership = {}
+        if country == "NO" and reg:
+            leadership = fetch_norway_leadership(reg)
+            if leadership.get("ceo_name"):
+                contact_name = leadership["ceo_name"]
+                contact_title = leadership["ceo_title"]
+
+        # 2. Passive DNS + Polite HTML scan + Deliverability grade (MX/SPF/DMARC)
+        scan = scan_corporate_site_polite(dom) if dom else {"erp_stack": [], "emails": [], "phones": [], "blocked_reason": "no_domain"}
+        deliv = check_domain_deliverability(dom) if dom else {"grade": "LOW"}
+        email_patterns = generate_corporate_email_patterns(contact_name, dom) if (contact_name and dom) else []
+
+        existing_erps = normalize_stack_list(d.get("detected_erp_stack"))
         merged_erps = ", ".join(sorted(set(existing_erps + scan["erp_stack"])))
-        email = d.get("corporate_email") or (scan["emails"][0] if scan["emails"] else "")
+        email = d.get("corporate_email") or (scan["emails"][0] if scan["emails"] else (email_patterns[0] if email_patterns else ""))
         phone = d.get("corporate_phone") or (scan["phones"][0] if scan["phones"] else "")
         conn.execute(
-            """UPDATE prospects SET detected_erp_stack=?, corporate_email=?, corporate_phone=?, updated_at=?
-               WHERE id=?""",
-            (merged_erps, email, phone, db.utc_now_iso(), prospect_id),
+            """UPDATE prospects SET detected_erp_stack=?, public_contact_name=?, public_contact_title=?,
+               corporate_email=?, corporate_phone=?, updated_at=? WHERE id=?""",
+            (merged_erps, contact_name, contact_title, email, phone, db.utc_now_iso(), prospect_id),
         )
         conn.commit()
-        return {"status": "ENRICHED", "prospect_id": prospect_id, "scan": scan, "merged_stack": merged_erps}
+        alerts = db.record_snapshot_and_detect_changes(conn, prospect_id)
+        return {
+            "status": "ENRICHED",
+            "prospect_id": prospect_id,
+            "leadership": leadership,
+            "deliverability": deliv,
+            "email_patterns": email_patterns,
+            "scan": scan,
+            "merged_stack": merged_erps,
+            "alerts_triggered": alerts,
+        }
     finally:
         conn.close()
 

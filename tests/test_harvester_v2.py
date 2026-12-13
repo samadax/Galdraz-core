@@ -6,6 +6,7 @@ import json
 
 from fastapi.testclient import TestClient
 
+from apps.harvester import db as hdb
 from apps.harvester.technographics import (
     GOFE_PYTHON_CHUNK_MAX_BYTES,
     GOFE_PYTHON_RECORD_MAX_BYTES,
@@ -13,6 +14,7 @@ from apps.harvester.technographics import (
     build_harvester_excel_bytes,
     build_harvester_handshake_v1,
     classify_apqc_archetype,
+    generate_corporate_email_patterns,
     normalize_stack_list,
 )
 from apps.harvester.web import app as harvester_app
@@ -75,7 +77,7 @@ def test_multi_sheet_excel_export_has_zero_silent_discards():
 
 def test_harvester_web_ui_and_fixed_triage_v3_sqlite_bridge():
     r_ui = h_client.get("/")
-    assert r_ui.status_code == 200 and "GALDRAZ · HARVESTER v2" in r_ui.text
+    assert r_ui.status_code == 200 and "GALDRAZ · HARVESTER v3" in r_ui.text
 
     r_pr = h_client.get("/api/harvester/presets")
     assert r_pr.status_code == 200 and "SAAS" in r_pr.json()["sweden_archetype_presets"]
@@ -146,3 +148,31 @@ def test_gofe_python_dispatch_bundle_matches_domain_py_and_size_limits():
     r_exp = h_client.get("/api/harvester/export/gofe-python")
     assert r_exp.status_code == 200
     assert r_exp.json()["schema_version"] == "gofe_python_dispatch_bundle_v1"
+
+
+def test_v3_email_patterns_and_change_radar_thresholds(tmp_path):
+    """Verify Scandinavian diacritic email patterns & Change Radar noise-free thresholds (>=10% with baseline >=10)."""
+    pats = generate_corporate_email_patterns("Åke Østergård", "nordicflow.no")
+    assert pats[0] == "ake.ostergard@nordicflow.no"
+    assert pats[1] == "ake@nordicflow.no"
+
+    conn = hdb.connect_db(tmp_path / "radar_test.db")
+    job_id = hdb.start_job(conn, "test", {})
+    _, pid = hdb.upsert_prospect(conn, {
+        "company_name": "Nordic Test AS", "country": "NO", "reg_number": "NO-111222333",
+        "employees_band": "20", "detected_erp_stack": "Microsoft 365",
+        "public_contact_name": "Ola Nordmann", "prequal_score": 25.0,
+    }, job_id)
+    # First snapshot establishes baseline (0 alerts)
+    assert hdb.record_snapshot_and_detect_changes(conn, pid) == []
+
+    # Simulate growth 20 -> 25 (+25% >= 10% with baseline >= 10), new tool HubSpot, new CEO
+    conn.execute(
+        "UPDATE prospects SET employees_band='25', detected_erp_stack='Microsoft 365, HubSpot', "
+        "public_contact_name='Kari Hansen', prequal_score=35.0 WHERE id=?", (pid,)
+    )
+    conn.commit()
+    alerts = hdb.record_snapshot_and_detect_changes(conn, pid)
+    types = {a["alert_type"] for a in alerts}
+    assert {"NEW_TECH_ADDED", "HEADCOUNT_GROWTH", "LEADERSHIP_CHANGE", "SCORE_JUMP"} == types
+    conn.close()

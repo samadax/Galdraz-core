@@ -66,6 +66,25 @@ CREATE TABLE IF NOT EXISTS prospects (
     crm_stage TEXT NOT NULL DEFAULT 'NEW',
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS prospect_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    prospect_id INTEGER NOT NULL,
+    employees_count INTEGER,
+    detected_erp_stack TEXT DEFAULT '',
+    public_contact_name TEXT DEFAULT '',
+    prequal_score REAL NOT NULL DEFAULT 0.0,
+    captured_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS change_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    prospect_id INTEGER NOT NULL,
+    company_name TEXT NOT NULL,
+    alert_type TEXT NOT NULL,
+    details TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -272,3 +291,67 @@ def purge_expired_gdpr(conn: sqlite3.Connection, now_iso: str | None = None) -> 
     )
     conn.commit()
     return cur.rowcount
+
+
+def _parse_int_employees(band: str | int | None) -> int | None:
+    if band is None:
+        return None
+    if isinstance(band, int):
+        return band
+    import re as _re
+    m = _re.search(r"\d+", str(band))
+    return int(m.group(0)) if m else None
+
+
+def record_snapshot_and_detect_changes(conn: sqlite3.Connection, prospect_id: int) -> list[dict[str, Any]]:
+    """SQLite Change Radar: snapshot current prospect state and emit noise-free trigger alerts
+    (NEW_TECH_ADDED, HEADCOUNT_GROWTH >=10% with baseline >=10, LEADERSHIP_CHANGE, SCORE_JUMP >=5)."""
+    row = conn.execute("SELECT * FROM prospects WHERE id = ?", (prospect_id,)).fetchone()
+    if not row:
+        return []
+    cur_emp = _parse_int_employees(row["employees_band"])
+    cur_stack = {x.strip() for x in (row["detected_erp_stack"] or "").split(",") if x.strip()}
+    cur_lead = (row["public_contact_name"] or "").strip()
+    cur_score = float(row["prequal_score"] or 0.0)
+    now_iso = utc_now_iso()
+
+    prev = conn.execute(
+        "SELECT * FROM prospect_snapshots WHERE prospect_id = ? ORDER BY id DESC LIMIT 1",
+        (prospect_id,),
+    ).fetchone()
+
+    alerts: list[dict[str, Any]] = []
+    if prev:
+        prev_stack = {x.strip() for x in (prev["detected_erp_stack"] or "").split(",") if x.strip()}
+        added_tech = sorted(cur_stack - prev_stack)
+        if added_tech:
+            alerts.append({"alert_type": "NEW_TECH_ADDED", "details": f"New stack detected: {', '.join(added_tech)}"})
+
+        prev_emp = prev["employees_count"]
+        if prev_emp is not None and cur_emp is not None and prev_emp >= 10:
+            pct = ((cur_emp - prev_emp) / prev_emp) * 100.0
+            if pct >= 10.0:
+                alerts.append({"alert_type": "HEADCOUNT_GROWTH", "details": f"Headcount grew {prev_emp} -> {cur_emp} (+{pct:.1f}%)"})
+
+        prev_lead = (prev["public_contact_name"] or "").strip()
+        if cur_lead and prev_lead and cur_lead.lower() != prev_lead.lower():
+            alerts.append({"alert_type": "LEADERSHIP_CHANGE", "details": f"Leadership changed: {prev_lead} -> {cur_lead}"})
+
+        prev_score = float(prev["prequal_score"] or 0.0)
+        if (cur_score - prev_score) >= 5.0:
+            alerts.append({"alert_type": "SCORE_JUMP", "details": f"VR-007 score jumped {prev_score:.1f} -> {cur_score:.1f}"})
+
+    conn.execute(
+        """INSERT INTO prospect_snapshots
+           (prospect_id, employees_count, detected_erp_stack, public_contact_name, prequal_score, captured_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (prospect_id, cur_emp, ", ".join(sorted(cur_stack)), cur_lead, cur_score, now_iso),
+    )
+    for al in alerts:
+        conn.execute(
+            """INSERT INTO change_alerts (prospect_id, company_name, alert_type, details, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (prospect_id, row["company_name"], al["alert_type"], al["details"], now_iso),
+        )
+    conn.commit()
+    return alerts

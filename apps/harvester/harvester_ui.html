@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Galdraz Harvester v2 — EU/Nordic Open-Source Lead Intelligence & GOFE Feeder</title>
+<title>Galdraz Harvester v3 — EU/Nordic ICP Signal Engine & GOFE-Python Feeder</title>
 <style>
   :root {
     --bg: #0b0f17; --panel: #131926; --panel-2: #1a2234; --border: #263147;
@@ -16,7 +16,7 @@
   .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
   .container { max-width: 1460px; margin: 0 auto; padding: 16px 20px 60px; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
-  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
   .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
   .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
@@ -31,7 +31,7 @@
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   th, td { border-bottom: 1px solid var(--border); padding: 8px 7px; text-align: left; vertical-align: top; }
   th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
   .tab { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2); cursor: pointer; font-size: 12.5px; }
   .tab.active { border-color: var(--accent); background: rgba(56,189,248,.14); color: #bae6fd; }
   .pill { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); display: inline-block; margin: 1px 2px; }
@@ -42,8 +42,8 @@
 <body>
 <header>
   <div class="brand">
-    <span>GALDRAZ · HARVESTER v2</span>
-    <span class="badge">100% Open-Source · €0 Public EU Registries · Passive DNS Technographics · VR-007 (Max 59.0)</span>
+    <span>GALDRAZ · HARVESTER v3</span>
+    <span class="badge">EU/Nordic ICP Signal Engine · CEO (/roller) · NAV+Platsbanken Jobs · Passive DNS · Change Radar · GOFE-Python Native</span>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
     <a href="/api/harvester/export/gofe-python" style="text-decoration:none;"><button class="primary">Export GOFE-Python Bundle (JSON)</button></a>
@@ -60,21 +60,22 @@
     <div class="kpi"><div class="lbl">GDPR Art. 17 Suppressions</div><div class="val" id="k-sup">0</div></div>
   </div>
 
-  <!-- RUN LIVE MULTI-COUNTRY HARVEST -->
+  <!-- 1. RUN LIVE HARVEST WITH FULL GALDRAZ ICP TARGETING -->
   <div class="card">
-    <h2>1. Run Free Official Registry Harvest (€0 Keyless Public APIs)</h2>
+    <h2>1. Target & Harvest Prospects (Company Type · Location · Employee Band · Hiring Intent)</h2>
     <div class="grid-5">
       <label class="f">Registry / Country Source
         <select id="h-source" onchange="onSourceChange()">
-          <option value="se_platsbanken">SE — Sweden Platsbanken (Hiring Intent)</option>
-          <option value="no_brreg">NO — Norway Brønnøysund (Official Registry)</option>
+          <option value="se_platsbanken">SE — Sweden Platsbanken (Live Hiring Intent)</option>
+          <option value="no_brreg">NO — Norway Brønnøysund (Official Registry + Auto-DNS)</option>
+          <option value="no_nav_jobs">NO — Norway NAV Arbeidsplassen (Live Hiring Intent)</option>
           <option value="fi_prh">FI — Finland PRH Open Data (Official Registry)</option>
           <option value="fr_sirene">FR — France INSEE SIRENE (Official Registry)</option>
           <option value="es_gleif">ES — Spain Official Entities (GLEIF LEI Free API)</option>
           <option value="dk_cvr">DK — Denmark CVR Lookup</option>
         </select>
       </label>
-      <label class="f">APQC Archetype Preset
+      <label class="f">Company Type (APQC Archetype)
         <select id="h-arch" onchange="applyPreset()">
           <option value="DIST">DIST — Distribution & Wholesale</option>
           <option value="MFG">MFG — Light Manufacturing</option>
@@ -84,19 +85,28 @@
           <option value="PRO">PRO — Professional Services / Agency</option>
         </select>
       </label>
-      <label class="f">Query / NACE Prefix
-        <input id="h-query" value="orderkoordinator lager Fortnox Monitor" />
+      <label class="f">Location / City (Optional)
+        <input id="h-city" placeholder="e.g., Oslo, Göteborg, Madrid" />
       </label>
-      <label class="f">Batch Limit
-        <input id="h-limit" type="number" min="1" max="50" value="15" />
+      <label class="f">Employees (Min – Max)
+        <div style="display:flex;gap:4px;">
+          <input id="h-min-emp" type="number" min="1" value="15" style="width:50%;" />
+          <input id="h-max-emp" type="number" min="1" value="250" style="width:50%;" />
+        </div>
       </label>
-      <div style="display:flex;align-items:flex-end;">
-        <button id="btn-run" class="primary" style="width:100%;" onclick="runHarvest()">▶ Run Live Harvest</button>
-      </div>
+      <label class="f">Query / NACE Prefix & Limit
+        <div style="display:flex;gap:4px;">
+          <input id="h-query" value="orderkoordinator lager Fortnox Monitor" style="width:72%;" />
+          <input id="h-limit" type="number" min="1" max="50" value="15" style="width:28%;" />
+        </div>
+      </label>
+    </div>
+    <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+      <button id="btn-run" class="primary" onclick="runHarvest()">▶ Run Live Harvest</button>
     </div>
   </div>
 
-  <!-- QUICK PASSIVE DNS TECHNOGRAPHIC PROBE -->
+  <!-- 2. INSTANT PASSIVE DNS TECHNOGRAPHIC PROBE -->
   <div class="card">
     <h2>2. Instant Passive DNS Technographic Probe (MX/TXT — Zero Scraping, Zero CAPTCHA)</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -106,11 +116,11 @@
     </div>
   </div>
 
-  <!-- PROSPECT PIPELINE TABLE -->
+  <!-- 3. PROSPECT PIPELINE & CHANGE RADAR -->
   <div class="card">
     <h2>
       <span>3. Harvested Prospects Pipeline</span>
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <button id="btn-batch-dns" onclick="runBatchDns()">⚡ Batch Enrich All (DNS)</button>
         <select id="filter-country" onchange="renderTable()">
           <option value="">All Countries</option>
@@ -118,13 +128,22 @@
           <option value="FI">FI</option><option value="FR">FR</option>
           <option value="ES">ES</option><option value="DK">DK</option>
         </select>
+        <select id="filter-arch" onchange="renderTable()">
+          <option value="">All Types</option>
+          <option value="DIST">DIST</option><option value="MFG">MFG</option>
+          <option value="SAAS">SAAS</option><option value="FLD">FLD</option>
+          <option value="LOG">LOG</option><option value="PRO">PRO</option>
+        </select>
+        <input id="filter-city" placeholder="Filter city..." style="width:120px;" oninput="renderTable()" />
+        <input id="filter-tech" placeholder="Filter ERP/DNS..." style="width:130px;" oninput="renderTable()" />
         <button onclick="loadAll()">Refresh</button>
       </div>
     </h2>
     <div class="tabs">
       <button id="tab-qual" class="tab active" onclick="setTab('qual')">Outreach Queue (≥ 20.0)</button>
-      <button id="tab-low" class="tab" onclick="setTab('low')">Low-Signal Review (&lt; 20.0 — Zero Silent Discards)</button>
-      <button id="tab-jobs" class="tab" onclick="setTab('jobs')">Scrape Jobs & Atomic Rollback</button>
+      <button id="tab-low" class="tab" onclick="setTab('low')">Low-Signal Review (&lt; 20.0)</button>
+      <button id="tab-alerts" class="tab" onclick="setTab('alerts')">⚡ Change Radar (<span id="k-alerts">0</span>)</button>
+      <button id="tab-jobs" class="tab" onclick="setTab('jobs')">Scrape Jobs & Rollback</button>
     </div>
     <div id="table-wrap" style="overflow-x:auto;"></div>
   </div>
@@ -134,14 +153,14 @@
 
 <script>
 let PRESETS = null;
-let DATA = { prospects: [], jobs: [], suppressions_count: 0 };
+let DATA = { prospects: [], jobs: [], alerts: [], suppressions_count: 0 };
 let ACTIVE_TAB = "qual";
 
 function toast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg; el.style.display = "block";
   clearTimeout(window._tt);
-  window._tt = setTimeout(() => el.style.display = "none", 3400);
+  window._tt = setTimeout(() => el.style.display = "none", 3800);
 }
 
 async function init() {
@@ -159,6 +178,7 @@ function applyPreset() {
   const qEl = document.getElementById("h-query");
   if (src === "se_platsbanken") qEl.value = PRESETS.sweden_archetype_presets[arch] || "";
   else if (src === "no_brreg") qEl.value = (PRESETS.norway_nace_presets[arch] || { nace: "46" }).nace;
+  else if (src === "no_nav_jobs") qEl.value = arch === "SAAS" ? "utvikler software" : "lager logistikk drift";
   else if (src === "fi_prh") qEl.value = arch === "SAAS" ? "Software" : "Logistics";
   else if (src === "fr_sirene") qEl.value = arch === "SAAS" ? "logiciel saas" : "logistique distribution";
   else if (src === "es_gleif") qEl.value = arch === "SAAS" ? "SOFTWARE" : "LOGISTICA";
@@ -173,38 +193,53 @@ async function loadAll() {
   document.getElementById("k-qual").textContent = qual.length;
   document.getElementById("k-low").textContent = low.length;
   document.getElementById("k-sup").textContent = DATA.suppressions_count;
+  document.getElementById("k-alerts").textContent = (DATA.alerts || []).length;
   renderTable();
 }
 
 function setTab(t) {
   ACTIVE_TAB = t;
-  ["qual","low","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === t));
+  ["qual","low","alerts","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === t));
   renderTable();
 }
 
 function renderTable() {
   const wrap = document.getElementById("table-wrap");
+  if (ACTIVE_TAB === "alerts") {
+    const al = DATA.alerts || [];
+    wrap.innerHTML = al.length
+      ? `<table><thead><tr><th>When (UTC)</th><th>Company</th><th>Trigger Type</th><th>Details</th></tr></thead><tbody>` +
+        al.map(a => `<tr><td>${a.created_at}</td><td><strong>${a.company_name}</strong></td><td><span class="pill" style="border-color:var(--orange);color:#fcd34d;">${a.alert_type}</span></td><td>${a.details}</td></tr>`).join("") + `</tbody></table>`
+      : `<div style="padding:14px;color:var(--muted);">No Change Radar alerts yet. Run a second harvest or enrich prospects to detect new tech, headcount growth (≥10%), or leadership changes.</div>`;
+    return;
+  }
   if (ACTIVE_TAB === "jobs") {
     wrap.innerHTML = `<table><thead><tr><th>Job ID</th><th>Source</th><th>Status</th><th>Found</th><th>Inserted</th><th>Started UTC</th><th>Action</th></tr></thead><tbody>` +
       DATA.jobs.map(j => `<tr><td><code>${j.job_id}</code></td><td>${j.source}</td><td>${j.status}</td><td>${j.records_found}</td><td>${j.records_inserted}</td><td>${j.started_at}</td><td><button class="danger" onclick="rollbackJob('${j.job_id}')">Rollback</button></td></tr>`).join("") + `</tbody></table>`;
     return;
   }
   const cFilter = document.getElementById("filter-country").value;
+  const aFilter = document.getElementById("filter-arch").value;
+  const cityFilter = (document.getElementById("filter-city").value || "").trim().toLowerCase();
+  const techFilter = (document.getElementById("filter-tech").value || "").trim().toLowerCase();
   const rows = DATA.prospects.filter(p => {
     if (cFilter && p.country !== cFilter) return false;
+    if (aFilter && p.archetype !== aFilter) return false;
+    if (cityFilter && !(p.city || "").toLowerCase().includes(cityFilter)) return false;
+    if (techFilter && !(p.detected_erp_stack || "").toLowerCase().includes(techFilter)) return false;
     return ACTIVE_TAB === "qual" ? p.prequal_score >= 20 : p.prequal_score < 20;
   });
-  wrap.innerHTML = `<table><thead><tr><th>Company</th><th>Country / City</th><th>Archetype</th><th>VR-007 (/59)</th><th>ERP & DNS Stack</th><th>Contact / Domain</th><th>Actions</th></tr></thead><tbody>` +
+  wrap.innerHTML = `<table><thead><tr><th>Company</th><th>Location & Staff</th><th>Type</th><th>VR-007 (/59)</th><th>ERP & DNS Stack</th><th>Leadership & Contact</th><th>Actions</th></tr></thead><tbody>` +
     rows.map(p => `
       <tr>
         <td><strong>${p.company_name}</strong><div style="font-size:11px;color:var(--muted);">${p.reg_number || ''} · ${p.nace_sector || ''}</div></td>
-        <td>${p.country} · ${p.city || '—'}<div style="font-size:11px;color:var(--muted);">${p.employees_band || ''}</div></td>
+        <td>${p.country} · ${p.city || '—'}<div style="font-size:11px;color:var(--muted);">Staff: ${p.employees_band || '—'}</div></td>
         <td><span class="pill" style="border-color:var(--accent);color:#bae6fd;">${p.archetype}</span></td>
         <td><strong>${p.prequal_score}</strong><div style="font-size:10.5px;color:var(--muted);">${p.vr007_status}</div></td>
         <td>${(p.detected_erp_stack || '—').split(',').filter(Boolean).map(x => `<span class="pill">${x.trim()}</span>`).join('') || '—'}</td>
-        <td>${p.domain || '—'}<div style="font-size:11px;color:var(--muted);">${p.corporate_email || ''}</div></td>
+        <td>${p.public_contact_name ? `<strong>${p.public_contact_name}</strong> <span style="font-size:11px;color:var(--muted);">(${p.public_contact_title||''})</span><br/>` : ''}${p.domain || '—'}<div style="font-size:11px;color:var(--muted);">${p.corporate_email || ''}</div></td>
         <td style="white-space:nowrap;">
-          <button onclick="enrichOne(${p.id})">DNS+Web Enrich</button>
+          <button onclick="enrichOne(${p.id})">👤 CEO+DNS+Web</button>
           <button class="danger" onclick="suppressOne('${(p.reg_number || p.domain || p.company_name).replace(/'/g,"")}')">GDPR Suppress</button>
         </td>
       </tr>`).join("") + `</tbody></table>`;
@@ -218,8 +253,11 @@ async function runHarvest() {
   const body = {
     source: src,
     query: q,
+    city: document.getElementById("h-city").value.trim(),
     archetype_preset: document.getElementById("h-arch").value,
     nace_prefix: src === "no_brreg" ? q : "46",
+    min_employees: parseInt(document.getElementById("h-min-emp").value) || 15,
+    max_employees: parseInt(document.getElementById("h-max-emp").value) || 250,
     limit: parseInt(document.getElementById("h-limit").value) || 15,
   };
   try {
@@ -228,7 +266,7 @@ async function runHarvest() {
     });
     const d = await res.json();
     if (!res.ok) toast("Error: " + (d.detail || res.status));
-    else toast(`Completed ${d.source}: found ${d.found}, inserted ${d.inserted}`);
+    else toast(`Completed ${d.source}: found ${d.found}, inserted ${d.inserted}, Change Radar alerts: ${d.alerts_triggered || 0}`);
     await loadAll();
   } finally {
     btn.disabled = false; btn.textContent = "▶ Run Live Harvest";
@@ -236,11 +274,13 @@ async function runHarvest() {
 }
 
 async function enrichOne(id) {
-  toast("Running passive DNS + polite selectolax scan...");
+  toast("Running CEO (/roller) + Passive DNS + Deliverability + Web scan...");
   const res = await fetch("/api/harvester/enrich/" + id, { method: "POST" });
   const d = await res.json();
-  const blk = d.scan?.blocked_reason ? ` [Blocked: ${d.scan.blocked_reason}]` : "";
-  toast(d.status === "ENRICHED" ? `Enriched stack: ${d.merged_stack || 'none detected'}${blk}` : d.message);
+  const ceo = d.leadership?.ceo_name ? `CEO: ${d.leadership.ceo_name} · ` : "";
+  const deliv = d.deliverability?.grade ? `Mail Grade: ${d.deliverability.grade} · ` : "";
+  const blk = d.scan?.blocked_reason ? ` [${d.scan.blocked_reason}]` : "";
+  toast(d.status === "ENRICHED" ? `${ceo}${deliv}Stack: ${d.merged_stack || 'none'}${blk}` : d.message);
   await loadAll();
 }
 
