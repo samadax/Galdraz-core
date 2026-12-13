@@ -3,130 +3,170 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Galdraz Harvester v3 — EU/Nordic ICP Signal Engine & GOFE-Python Feeder</title>
+<title>Galdraz Harvester v3 — EU/Nordic Lead Signal Engine</title>
 <style>
   :root {
-    --bg: #0b0f17; --panel: #131926; --panel-2: #1a2234; --border: #263147;
-    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --green: #22c55e; --orange: #f59e0b; --red: #ef4444;
+    --bg: #0a0e17; --surface: #111827; --surface-2: #1a2335; --border: #27344d;
+    --text: #f1f5f9; --muted: #94a3b8; --blue: #3b82f6; --cyan: #38bdf8;
+    --green: #22c55e; --amber: #f59e0b; --red: #ef4444;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 13.5px; }
-  header { background: #0f1522; border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-  .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 10px; }
-  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
-  .container { max-width: 1460px; margin: 0 auto; padding: 16px 20px 60px; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
-  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
-  .kpi .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-  .kpi .val { font-size: 20px; font-weight: 700; margin-top: 2px; }
-  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-  input, select, button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
-  button { cursor: pointer; font-weight: 600; }
-  button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
-  button.green { background: rgba(34,197,94,.16); border-color: var(--green); color: #86efac; }
-  button.danger { background: rgba(239,68,68,.16); border-color: var(--red); color: #fca5a5; }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th, td { border-bottom: 1px solid var(--border); padding: 8px 7px; text-align: left; vertical-align: top; }
-  th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-  .tab { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2); cursor: pointer; font-size: 12.5px; }
-  .tab.active { border-color: var(--accent); background: rgba(56,189,248,.14); color: #bae6fd; }
-  .pill { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); display: inline-block; margin: 1px 2px; }
-  #toast { position: fixed; bottom: 18px; right: 18px; background: #1e293b; border: 1px solid var(--accent); color: #fff; padding: 10px 14px; border-radius: 8px; display: none; z-index: 99; }
-  @media (max-width: 960px) { .grid-5, .kpi-row { grid-template-columns: 1fr; } }
+  body {
+    margin: 0; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); font-size: 13.5px; line-height: 1.45;
+  }
+  header {
+    background: #0d1320; border-bottom: 1px solid var(--border);
+    padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    position: sticky; top: 0; z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .03em; }
+  .tag { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.35); color: #7dd3fc; font-weight: 600; }
+  .wrap { max-width: 1480px; margin: 0 auto; padding: 20px 24px 64px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .kpi .k-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .kpi .k-num { font-size: 24px; font-weight: 700; margin-top: 4px; }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .panel-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+
+  .form-grid { display: grid; grid-template-columns: 1.7fr 1.3fr 1fr 0.9fr 1.4fr auto; gap: 10px; align-items: end; }
+  label.fld { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: var(--muted); font-weight: 500; }
+  input, select, button {
+    font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 7px; padding: 8px 10px; outline: none; transition: border-color .15s, background .15s;
+  }
+  input:focus, select:focus { border-color: var(--cyan); }
+  button { cursor: pointer; font-weight: 600; white-space: nowrap; }
+  button:hover { border-color: #64748b; }
+  button.primary { background: var(--blue); border-color: #60a5fa; color: #fff; }
+  button.primary:hover { background: #2563eb; }
+  button.green { background: rgba(34,197,94,.14); border-color: rgba(34,197,94,.5); color: #86efac; }
+  button.danger { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.45); color: #fca5a5; }
+  button.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 12.5px; }
+  .tab.active { border-color: var(--cyan); background: rgba(56,189,248,.14); color: #e0f2fe; }
+
+  .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .filter-bar input, .filter-bar select { padding: 6px 9px; font-size: 12.5px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); background: #0f1624; }
+  td { padding: 12px 10px; border-bottom: 1px solid rgba(39,52,77,.65); vertical-align: middle; }
+  tbody tr:hover { background: rgba(56,189,248,.04); }
+
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); display: inline-block; margin: 2px 3px 2px 0; }
+  .pill.arch { border-color: rgba(56,189,248,.45); color: #7dd3fc; font-weight: 700; }
+  .score-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding: 4px 8px; border-radius: 7px; font-weight: 700; font-size: 13px; }
+  .score-hi { background: rgba(34,197,94,.16); color: #86efac; border: 1px solid rgba(34,197,94,.4); }
+  .score-mid { background: rgba(245,158,11,.16); color: #fcd34d; border: 1px solid rgba(245,158,11,.4); }
+  .score-low { background: rgba(148,163,184,.12); color: #cbd5e1; border: 1px solid rgba(148,163,184,.3); }
+  .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  a.ext { color: var(--cyan); text-decoration: none; }
+  a.ext:hover { text-decoration: underline; }
+
+  details.dns-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; margin-bottom: 16px; }
+  details.dns-box summary { cursor: pointer; font-weight: 600; color: var(--muted); font-size: 12.5px; }
+  #toast { position: fixed; bottom: 20px; right: 20px; background: #1e293b; border: 1px solid var(--cyan); color: #fff; padding: 12px 16px; border-radius: 9px; display: none; z-index: 99; box-shadow: 0 12px 32px rgba(0,0,0,.5); font-weight: 500; }
+  @media (max-width: 1150px) { .form-grid { grid-template-columns: repeat(2, 1fr); } .kpis { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">
-    <span>GALDRAZ · HARVESTER v3</span>
-    <span class="badge">EU/Nordic ICP Signal Engine · CEO (/roller) · NAV+Platsbanken Jobs · Passive DNS · Change Radar · GOFE-Python Native</span>
+    <h1>GALDRAZ · HARVESTER v3</h1>
+    <span class="tag">EU/Nordic ICP Engine · GOFE-Python Native</span>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <a href="/api/harvester/export/gofe-python" style="text-decoration:none;"><button class="primary">Export GOFE-Python Bundle (JSON)</button></a>
-    <a href="/api/harvester/export/handshake-v1" style="text-decoration:none;"><button>Handshake v1 (JSON)</button></a>
-    <a href="/api/harvester/export/excel" style="text-decoration:none;"><button class="green">Export Multi-Sheet Excel (.xlsx)</button></a>
+    <a href="/api/harvester/export/gofe-python" style="text-decoration:none;"><button class="primary">Export GOFE-Python Bundle</button></a>
+    <a href="/api/harvester/export/handshake-v1" style="text-decoration:none;"><button>Handshake v1 JSON</button></a>
+    <a href="/api/harvester/export/excel" style="text-decoration:none;"><button class="green">Export Excel (.xlsx)</button></a>
   </div>
 </header>
 
-<div class="container">
-  <div class="kpi-row">
-    <div class="kpi"><div class="lbl">Total Prospects (SQLite WAL)</div><div class="val" id="k-total">0</div></div>
-    <div class="kpi"><div class="lbl">Outreach Queue (VR-007 ≥ 20)</div><div class="val" id="k-qual" style="color:var(--green);">0</div></div>
-    <div class="kpi"><div class="lbl">Low-Signal Review (&lt; 20)</div><div class="val" id="k-low" style="color:var(--orange);">0</div></div>
-    <div class="kpi"><div class="lbl">GDPR Art. 17 Suppressions</div><div class="val" id="k-sup">0</div></div>
+<div class="wrap">
+  <div class="kpis">
+    <div class="kpi"><div class="k-lbl">Total Prospects</div><div class="k-num" id="k-total">0</div></div>
+    <div class="kpi"><div class="k-lbl">High-Signal (VR-007 ≥ 20)</div><div class="k-num" id="k-qual" style="color:var(--green);">0</div></div>
+    <div class="kpi"><div class="k-lbl">Registry / Review (&lt; 20)</div><div class="k-num" id="k-low" style="color:var(--amber);">0</div></div>
+    <div class="kpi"><div class="k-lbl">Change Radar Alerts</div><div class="k-num" id="k-alerts-kpi" style="color:var(--cyan);">0</div></div>
   </div>
 
-  <!-- 1. RUN LIVE HARVEST WITH FULL GALDRAZ ICP TARGETING -->
-  <div class="card">
-    <h2>1. Target & Harvest Prospects (Company Type · Location · Employee Band · Hiring Intent)</h2>
-    <div class="grid-5">
-      <label class="f">Registry / Country Source
-        <select id="h-source" onchange="onSourceChange()">
-          <option value="se_platsbanken">SE — Sweden Platsbanken (Live Hiring Intent)</option>
-          <option value="no_brreg">NO — Norway Brønnøysund (Official Registry + Auto-DNS)</option>
-          <option value="no_nav_jobs">NO — Norway NAV Arbeidsplassen (Live Hiring Intent)</option>
-          <option value="fi_prh">FI — Finland PRH Open Data (Official Registry)</option>
-          <option value="fr_sirene">FR — France INSEE SIRENE (Official Registry)</option>
-          <option value="es_gleif">ES — Spain Official Entities (GLEIF LEI Free API)</option>
+  <!-- 1. HARVEST TARGETING BAR -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>1. Target &amp; Harvest New Prospects</h2>
+      <span class="sub" id="last-run-hint">Pick a country, company type, optional city, and click Run Live Harvest.</span>
+    </div>
+    <div class="form-grid">
+      <label class="fld">Registry / Source
+        <select id="h-source" onchange="applyPreset()">
+          <option value="se_platsbanken">SE — Sweden Platsbanken (Live Jobs)</option>
+          <option value="no_brreg">NO — Norway Brønnøysund (Registry + Auto-DNS)</option>
+          <option value="no_nav_jobs">NO — Norway NAV (Live Jobs)</option>
+          <option value="es_gleif">ES — Spain Official Entities (GLEIF LEI)</option>
+          <option value="fi_prh">FI — Finland PRH Open Data</option>
+          <option value="fr_sirene">FR — France INSEE SIRENE</option>
           <option value="dk_cvr">DK — Denmark CVR Lookup</option>
         </select>
       </label>
-      <label class="f">Company Type (APQC Archetype)
+      <label class="fld">Company Type (Archetype)
         <select id="h-arch" onchange="applyPreset()">
-          <option value="DIST">DIST — Distribution & Wholesale</option>
+          <option value="DIST">DIST — Distribution &amp; Wholesale</option>
           <option value="MFG">MFG — Light Manufacturing</option>
-          <option value="SAAS">SAAS — B2B SaaS & Software</option>
-          <option value="FLD">FLD — Field & Technical Services</option>
-          <option value="LOG">LOG — Logistics & 3PL</option>
-          <option value="PRO">PRO — Professional Services / Agency</option>
+          <option value="SAAS">SAAS — B2B SaaS &amp; Software</option>
+          <option value="FLD">FLD — Field &amp; Technical Services</option>
+          <option value="LOG">LOG — Logistics &amp; 3PL</option>
+          <option value="PRO">PRO — Professional Services</option>
         </select>
       </label>
-      <label class="f">Location / City (Optional)
-        <input id="h-city" placeholder="e.g., Oslo, Göteborg, Madrid" />
+      <label class="fld">City / Region (Optional)
+        <input id="h-city" placeholder="e.g., Burgos, Oslo, Göteborg" />
       </label>
-      <label class="f">Employees (Min – Max)
-        <div style="display:flex;gap:4px;">
+      <label class="fld">Employees (Min–Max)
+        <div style="display:flex;gap:5px;">
           <input id="h-min-emp" type="number" min="1" value="15" style="width:50%;" />
           <input id="h-max-emp" type="number" min="1" value="250" style="width:50%;" />
         </div>
       </label>
-      <label class="f">Query / NACE Prefix & Limit
-        <div style="display:flex;gap:4px;">
-          <input id="h-query" value="orderkoordinator lager Fortnox Monitor" style="width:72%;" />
+      <label class="fld">Keyword / NACE &amp; Limit
+        <div style="display:flex;gap:5px;">
+          <input id="h-query" value="orderkoordinator lager Fortnox" style="width:72%;" />
           <input id="h-limit" type="number" min="1" max="50" value="15" style="width:28%;" />
         </div>
       </label>
-    </div>
-    <div style="margin-top:10px;display:flex;justify-content:flex-end;">
       <button id="btn-run" class="primary" onclick="runHarvest()">▶ Run Live Harvest</button>
     </div>
   </div>
 
-  <!-- 2. INSTANT PASSIVE DNS TECHNOGRAPHIC PROBE -->
-  <div class="card">
-    <h2>2. Instant Passive DNS Technographic Probe (MX/TXT — Zero Scraping, Zero CAPTCHA)</h2>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-      <input id="dns-domain" placeholder="e.g., fortnox.se or hubspot.com" style="min-width:280px;" />
+  <!-- 2. COMPACT COLLAPSIBLE DNS PROBE -->
+  <details class="dns-box">
+    <summary>Quick Passive DNS Technographic Probe (MX / TXT — test any single domain in 50ms)</summary>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">
+      <input id="dns-domain" placeholder="e.g., fortnox.se or hubspot.com" style="min-width:260px;" />
       <button onclick="runDnsProbe()">Fingerprint DNS Stack</button>
-      <span id="dns-out" style="color:var(--muted);font-size:12.5px;"></span>
+      <span id="dns-out" class="sub"></span>
     </div>
-  </div>
+  </details>
 
-  <!-- 3. PROSPECT PIPELINE & CHANGE RADAR -->
-  <div class="card">
-    <h2>
-      <span>3. Harvested Prospects Pipeline</span>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+  <!-- 3. PROSPECTS PIPELINE -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>2. Harvested Prospects Pipeline</h2>
+      <div class="filter-bar">
         <button id="btn-batch-dns" onclick="runBatchDns()">⚡ Batch Enrich All (DNS)</button>
         <select id="filter-country" onchange="renderTable()">
           <option value="">All Countries</option>
           <option value="SE">SE</option><option value="NO">NO</option>
-          <option value="FI">FI</option><option value="FR">FR</option>
-          <option value="ES">ES</option><option value="DK">DK</option>
+          <option value="ES">ES</option><option value="FI">FI</option>
+          <option value="FR">FR</option><option value="DK">DK</option>
         </select>
         <select id="filter-arch" onchange="renderTable()">
           <option value="">All Types</option>
@@ -136,15 +176,18 @@
         </select>
         <input id="filter-city" placeholder="Filter city..." style="width:120px;" oninput="renderTable()" />
         <input id="filter-tech" placeholder="Filter ERP/DNS..." style="width:130px;" oninput="renderTable()" />
-        <button onclick="loadAll()">Refresh</button>
+        <button class="ghost" onclick="clearFilters()">Clear Filters</button>
       </div>
-    </h2>
-    <div class="tabs">
-      <button id="tab-qual" class="tab active" onclick="setTab('qual')">Outreach Queue (≥ 20.0)</button>
-      <button id="tab-low" class="tab" onclick="setTab('low')">Low-Signal Review (&lt; 20.0)</button>
-      <button id="tab-alerts" class="tab" onclick="setTab('alerts')">⚡ Change Radar (<span id="k-alerts">0</span>)</button>
-      <button id="tab-jobs" class="tab" onclick="setTab('jobs')">Scrape Jobs & Rollback</button>
     </div>
+
+    <div class="tabs">
+      <button id="tab-all" class="tab active" onclick="setTab('all')">All Prospects (Newest First)</button>
+      <button id="tab-qual" class="tab" onclick="setTab('qual')">High-Signal (≥ 20)</button>
+      <button id="tab-low" class="tab" onclick="setTab('low')">Registry / Review (&lt; 20)</button>
+      <button id="tab-alerts" class="tab" onclick="setTab('alerts')">⚡ Change Radar (<span id="k-alerts">0</span>)</button>
+      <button id="tab-jobs" class="tab" onclick="setTab('jobs')">Jobs &amp; Rollback</button>
+    </div>
+
     <div id="table-wrap" style="overflow-x:auto;"></div>
   </div>
 </div>
@@ -152,15 +195,19 @@
 <div id="toast"></div>
 
 <script>
+const SOURCE_TO_COUNTRY = {
+  se_platsbanken: "SE", no_brreg: "NO", no_nav_jobs: "NO",
+  es_gleif: "ES", fi_prh: "FI", fr_sirene: "FR", dk_cvr: "DK",
+};
 let PRESETS = null;
 let DATA = { prospects: [], jobs: [], alerts: [], suppressions_count: 0 };
-let ACTIVE_TAB = "qual";
+let ACTIVE_TAB = "all";
 
 function toast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg; el.style.display = "block";
   clearTimeout(window._tt);
-  window._tt = setTimeout(() => el.style.display = "none", 3800);
+  window._tt = setTimeout(() => el.style.display = "none", 4200);
 }
 
 async function init() {
@@ -168,8 +215,6 @@ async function init() {
   applyPreset();
   await loadAll();
 }
-
-function onSourceChange() { applyPreset(); }
 
 function applyPreset() {
   if (!PRESETS) return;
@@ -185,6 +230,14 @@ function applyPreset() {
   else qEl.value = "";
 }
 
+function clearFilters() {
+  document.getElementById("filter-country").value = "";
+  document.getElementById("filter-arch").value = "";
+  document.getElementById("filter-city").value = "";
+  document.getElementById("filter-tech").value = "";
+  setTab("all");
+}
+
 async function loadAll() {
   DATA = await (await fetch("/api/harvester/prospects?min_score=0")).json();
   const qual = DATA.prospects.filter(p => p.prequal_score >= 20);
@@ -192,14 +245,14 @@ async function loadAll() {
   document.getElementById("k-total").textContent = DATA.prospects.length;
   document.getElementById("k-qual").textContent = qual.length;
   document.getElementById("k-low").textContent = low.length;
-  document.getElementById("k-sup").textContent = DATA.suppressions_count;
   document.getElementById("k-alerts").textContent = (DATA.alerts || []).length;
+  document.getElementById("k-alerts-kpi").textContent = (DATA.alerts || []).length;
   renderTable();
 }
 
 function setTab(t) {
   ACTIVE_TAB = t;
-  ["qual","low","alerts","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === t));
+  ["all","qual","low","alerts","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === t));
   renderTable();
 }
 
@@ -208,41 +261,57 @@ function renderTable() {
   if (ACTIVE_TAB === "alerts") {
     const al = DATA.alerts || [];
     wrap.innerHTML = al.length
-      ? `<table><thead><tr><th>When (UTC)</th><th>Company</th><th>Trigger Type</th><th>Details</th></tr></thead><tbody>` +
-        al.map(a => `<tr><td>${a.created_at}</td><td><strong>${a.company_name}</strong></td><td><span class="pill" style="border-color:var(--orange);color:#fcd34d;">${a.alert_type}</span></td><td>${a.details}</td></tr>`).join("") + `</tbody></table>`
-      : `<div style="padding:14px;color:var(--muted);">No Change Radar alerts yet. Run a second harvest or enrich prospects to detect new tech, headcount growth (≥10%), or leadership changes.</div>`;
+      ? `<table><thead><tr><th>When (UTC)</th><th>Company</th><th>Trigger</th><th>Details</th></tr></thead><tbody>` +
+        al.map(a => `<tr><td>${a.created_at}</td><td><strong>${a.company_name}</strong></td><td><span class="pill" style="border-color:var(--amber);color:#fcd34d;">${a.alert_type}</span></td><td>${a.details}</td></tr>`).join("") + `</tbody></table>`
+      : `<div style="padding:18px;color:var(--muted);">No Change Radar alerts yet. Run a second harvest or enrich prospects to detect new tech, headcount growth (≥10%), or leadership changes.</div>`;
     return;
   }
   if (ACTIVE_TAB === "jobs") {
     wrap.innerHTML = `<table><thead><tr><th>Job ID</th><th>Source</th><th>Status</th><th>Found</th><th>Inserted</th><th>Started UTC</th><th>Action</th></tr></thead><tbody>` +
-      DATA.jobs.map(j => `<tr><td><code>${j.job_id}</code></td><td>${j.source}</td><td>${j.status}</td><td>${j.records_found}</td><td>${j.records_inserted}</td><td>${j.started_at}</td><td><button class="danger" onclick="rollbackJob('${j.job_id}')">Rollback</button></td></tr>`).join("") + `</tbody></table>`;
+      DATA.jobs.map(j => `<tr><td><code>${j.job_id}</code></td><td>${j.source}</td><td>${j.status}</td><td>${j.records_found}</td><td>${j.records_inserted}</td><td>${j.started_at}</td><td><button class="danger" onclick="rollbackJob('${j.job_id}')">Rollback Batch</button></td></tr>`).join("") + `</tbody></table>`;
     return;
   }
+
   const cFilter = document.getElementById("filter-country").value;
   const aFilter = document.getElementById("filter-arch").value;
   const cityFilter = (document.getElementById("filter-city").value || "").trim().toLowerCase();
   const techFilter = (document.getElementById("filter-tech").value || "").trim().toLowerCase();
+
   const rows = DATA.prospects.filter(p => {
     if (cFilter && p.country !== cFilter) return false;
     if (aFilter && p.archetype !== aFilter) return false;
     if (cityFilter && !(p.city || "").toLowerCase().includes(cityFilter)) return false;
     if (techFilter && !(p.detected_erp_stack || "").toLowerCase().includes(techFilter)) return false;
-    return ACTIVE_TAB === "qual" ? p.prequal_score >= 20 : p.prequal_score < 20;
+    if (ACTIVE_TAB === "qual") return p.prequal_score >= 20;
+    if (ACTIVE_TAB === "low") return p.prequal_score < 20;
+    return true;
   });
-  wrap.innerHTML = `<table><thead><tr><th>Company</th><th>Location & Staff</th><th>Type</th><th>VR-007 (/59)</th><th>ERP & DNS Stack</th><th>Leadership & Contact</th><th>Actions</th></tr></thead><tbody>` +
-    rows.map(p => `
-      <tr>
-        <td><strong>${p.company_name}</strong><div style="font-size:11px;color:var(--muted);">${p.reg_number || ''} · ${p.nace_sector || ''}</div></td>
-        <td>${p.country} · ${p.city || '—'}<div style="font-size:11px;color:var(--muted);">Staff: ${p.employees_band || '—'}</div></td>
-        <td><span class="pill" style="border-color:var(--accent);color:#bae6fd;">${p.archetype}</span></td>
-        <td><strong>${p.prequal_score}</strong><div style="font-size:10.5px;color:var(--muted);">${p.vr007_status}</div></td>
-        <td>${(p.detected_erp_stack || '—').split(',').filter(Boolean).map(x => `<span class="pill">${x.trim()}</span>`).join('') || '—'}</td>
-        <td>${p.public_contact_name ? `<strong>${p.public_contact_name}</strong> <span style="font-size:11px;color:var(--muted);">(${p.public_contact_title||''})</span><br/>` : ''}${p.domain || '—'}<div style="font-size:11px;color:var(--muted);">${p.corporate_email || ''}</div></td>
+
+  if (!rows.length) {
+    wrap.innerHTML = `<div style="padding:20px;color:var(--muted);">No prospects match the current filters. Try clicking <strong>Clear Filters</strong> or running a new harvest above.</div>`;
+    return;
+  }
+
+  wrap.innerHTML = `<table><thead><tr>
+    <th>Company</th><th>Location &amp; Staff</th><th>Type</th><th>Score (/59)</th><th>ERP &amp; DNS Stack</th><th>Leadership &amp; Contact</th><th>Actions</th>
+  </tr></thead><tbody>` +
+    rows.map(p => {
+      const scClass = p.prequal_score >= 35 ? "score-hi" : (p.prequal_score >= 20 ? "score-mid" : "score-low");
+      const domLink = p.domain ? `<a class="ext" href="https://${p.domain}" target="_blank" rel="noopener">${p.domain}</a>` : `<span class="sub">No domain</span>`;
+      const stackHtml = (p.detected_erp_stack || "").split(",").filter(Boolean).map(x => `<span class="pill">${x.trim()}</span>`).join("") || `<span class="sub">—</span>`;
+      return `<tr>
+        <td><strong>${p.company_name}</strong><div class="sub">${p.reg_number || ""}${p.nace_sector ? " · " + p.nace_sector : ""}</div></td>
+        <td><strong>${p.country}</strong> · ${p.city || "—"}<div class="sub">Staff: ${p.employees_band || "—"}</div></td>
+        <td><span class="pill arch">${p.archetype}</span></td>
+        <td><span class="score-badge ${scClass}">${p.prequal_score}</span></td>
+        <td>${stackHtml}</td>
+        <td>${p.public_contact_name ? `<strong>${p.public_contact_name}</strong> <span class="sub">(${p.public_contact_title||""})</span><br/>` : ""}${domLink}${p.corporate_email ? `<div class="sub">${p.corporate_email}</div>` : ""}</td>
         <td style="white-space:nowrap;">
-          <button onclick="enrichOne(${p.id})">👤 CEO+DNS+Web</button>
-          <button class="danger" onclick="suppressOne('${(p.reg_number || p.domain || p.company_name).replace(/'/g,"")}')">GDPR Suppress</button>
+          <button onclick="enrichOne(${p.id})">👤 Enrich</button>
+          <button class="danger" onclick="suppressOne('${(p.reg_number || p.domain || p.company_name).replace(/'/g,"")}')">Suppress</button>
         </td>
-      </tr>`).join("") + `</tbody></table>`;
+      </tr>`;
+    }).join("") + `</tbody></table>`;
 }
 
 async function runHarvest() {
@@ -250,10 +319,9 @@ async function runHarvest() {
   btn.disabled = true; btn.textContent = "Harvesting...";
   const src = document.getElementById("h-source").value;
   const q = document.getElementById("h-query").value.trim();
+  const city = document.getElementById("h-city").value.trim();
   const body = {
-    source: src,
-    query: q,
-    city: document.getElementById("h-city").value.trim(),
+    source: src, query: q, city: city,
     archetype_preset: document.getElementById("h-arch").value,
     nace_prefix: src === "no_brreg" ? q : "46",
     min_employees: parseInt(document.getElementById("h-min-emp").value) || 15,
@@ -265,22 +333,33 @@ async function runHarvest() {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     const d = await res.json();
-    if (!res.ok) toast("Error: " + (d.detail || res.status));
-    else toast(`Completed ${d.source}: found ${d.found}, inserted ${d.inserted}, Change Radar alerts: ${d.alerts_triggered || 0}`);
-    await loadAll();
+    if (!res.ok) {
+      toast("Error: " + (d.detail || res.status));
+    } else {
+      // Immediately focus the table on the newly harvested country & city on "All Prospects (Newest First)"!
+      document.getElementById("filter-country").value = SOURCE_TO_COUNTRY[src] || "";
+      document.getElementById("filter-city").value = city;
+      document.getElementById("filter-arch").value = "";
+      document.getElementById("filter-tech").value = "";
+      ACTIVE_TAB = "all";
+      ["all","qual","low","alerts","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === "all"));
+      document.getElementById("last-run-hint").textContent = `Last harvest (${d.source}): found ${d.found}, inserted ${d.inserted} new leads.`;
+      toast(`Harvested ${d.found} (${d.inserted} new) from ${d.source} — showing results below`);
+      await loadAll();
+    }
   } finally {
     btn.disabled = false; btn.textContent = "▶ Run Live Harvest";
   }
 }
 
 async function enrichOne(id) {
-  toast("Running CEO (/roller) + Passive DNS + Deliverability + Web scan...");
+  toast("Enriching CEO (/roller) + Passive DNS + Deliverability + Web...");
   const res = await fetch("/api/harvester/enrich/" + id, { method: "POST" });
   const d = await res.json();
   const ceo = d.leadership?.ceo_name ? `CEO: ${d.leadership.ceo_name} · ` : "";
-  const deliv = d.deliverability?.grade ? `Mail Grade: ${d.deliverability.grade} · ` : "";
+  const deliv = d.deliverability?.grade ? `Mail: ${d.deliverability.grade} · ` : "";
   const blk = d.scan?.blocked_reason ? ` [${d.scan.blocked_reason}]` : "";
-  toast(d.status === "ENRICHED" ? `${ceo}${deliv}Stack: ${d.merged_stack || 'none'}${blk}` : d.message);
+  toast(d.status === "ENRICHED" ? `${ceo}${deliv}Stack: ${d.merged_stack || "none"}${blk}` : d.message);
   await loadAll();
 }
 

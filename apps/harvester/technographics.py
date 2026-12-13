@@ -437,18 +437,24 @@ def harvest_france_sirene(
 
 def harvest_spain_gleif(
     query: str = "LOGISTICA",
+    city: str = "",
     limit: int = 15,
     timeout: float = 15.0,
 ) -> list[dict[str, Any]]:
-    """Query free official GLEIF LEI API filtered to Spain (ES) legal entities (zero API key)."""
+    """Query free official GLEIF LEI API filtered to Spain (ES) legal entities (supports city filter)."""
     url = "https://api.gleif.org/api/v1/lei-records"
-    params = {
+    params: dict[str, Any] = {
         "filter[entity.legalAddress.country]": "ES",
-        "filter[entity.legalName]": query,
         "page[size]": min(max(limit, 1), 30),
     }
+    if query.strip():
+        params["filter[entity.legalName]"] = query.strip()
+    if city.strip():
+        params["filter[entity.legalAddress.city]"] = city.strip()
     with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.api+json"}) as client:
         r = _get_with_backoff(client, url, params=params)
+        if r.status_code == 404:
+            return []
         r.raise_for_status()
         prov = _make_provenance(str(r.url), r.status_code, r.content, "gleif_es_v1")
         data = r.json()

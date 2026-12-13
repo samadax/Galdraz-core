@@ -94,7 +94,7 @@ def list_prospects(min_score: float = 0.0, country: str = "") -> dict[str, Any]:
         if country:
             sql += " AND country = ?"
             params.append(country.upper())
-        sql += " ORDER BY prequal_score DESC, id DESC LIMIT 250"
+        sql += " ORDER BY id DESC LIMIT 250"
         rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
         for r in rows:
             r["archetype"] = classify_apqc_archetype(
@@ -132,6 +132,8 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
         records: list[dict[str, Any]] = []
         if src == "se_platsbanken":
             q = req.query.strip() or SWEDEN_ARCHETYPE_PRESETS.get(req.archetype_preset.upper(), "orderkoordinator Fortnox")
+            if req.city.strip():
+                q = f"{q} {req.city.strip()}"
             records = harvest_sweden_platsbanken(query=q, limit=req.limit)
         elif src == "no_brreg":
             records = harvest_norway_brreg(
@@ -154,10 +156,11 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
             records = harvest_finland_prh(name_query=q, limit=req.limit)
         elif src == "fr_sirene":
             q = req.query.strip() or "logistique distribution"
+            if req.city.strip():
+                q = f"{q} {req.city.strip()}"
             records = harvest_france_sirene(query=q, limit=req.limit)
         elif src == "es_gleif":
-            q = req.query.strip() or "LOGISTICA"
-            records = harvest_spain_gleif(query=q, limit=req.limit)
+            records = harvest_spain_gleif(query=req.query.strip(), city=req.city.strip(), limit=req.limit)
         elif src == "dk_cvr":
             if not req.query.strip():
                 raise HTTPException(status_code=400, detail="Enter a Danish company name or CVR number.")
