@@ -173,6 +173,7 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
         inserted = 0
         skipped_suppressed = 0
         alerts_triggered = 0
+        returned_ids: list[int] = []
         for rec in records:
             st = db.upsert_prospect(conn, rec, job_id)
             if isinstance(st, tuple):
@@ -180,6 +181,7 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
                 if was_inserted:
                     inserted += 1
                 if pid:
+                    returned_ids.append(pid)
                     alerts_triggered += len(db.record_snapshot_and_detect_changes(conn, pid))
             elif st == "INSERTED":
                 inserted += 1
@@ -195,6 +197,7 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
             "inserted": inserted,
             "skipped_suppressed": skipped_suppressed,
             "alerts_triggered": alerts_triggered,
+            "prospect_ids": returned_ids,
         }
     except HTTPException:
         raise

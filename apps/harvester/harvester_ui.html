@@ -181,7 +181,8 @@
     </div>
 
     <div class="tabs">
-      <button id="tab-all" class="tab active" onclick="setTab('all')">All Prospects (Newest First)</button>
+      <button id="tab-session" class="tab active" onclick="setTab('session')">Current Harvest (<span id="k-session">0</span>)</button>
+      <button id="tab-all" class="tab" onclick="setTab('all')">Saved DB (<span id="k-saved">0</span>)</button>
       <button id="tab-qual" class="tab" onclick="setTab('qual')">High-Signal (≥ 20)</button>
       <button id="tab-low" class="tab" onclick="setTab('low')">Registry / Review (&lt; 20)</button>
       <button id="tab-alerts" class="tab" onclick="setTab('alerts')">⚡ Change Radar (<span id="k-alerts">0</span>)</button>
@@ -201,7 +202,8 @@ const SOURCE_TO_COUNTRY = {
 };
 let PRESETS = null;
 let DATA = { prospects: [], jobs: [], alerts: [], suppressions_count: 0 };
-let ACTIVE_TAB = "all";
+let ACTIVE_TAB = "session";
+let SESSION_IDS = [];
 
 function toast(msg) {
   const el = document.getElementById("toast");
@@ -221,13 +223,13 @@ function applyPreset() {
   const src = document.getElementById("h-source").value;
   const arch = document.getElementById("h-arch").value;
   const qEl = document.getElementById("h-query");
-  if (src === "se_platsbanken") qEl.value = PRESETS.sweden_archetype_presets[arch] || "";
-  else if (src === "no_brreg") qEl.value = (PRESETS.norway_nace_presets[arch] || { nace: "46" }).nace;
-  else if (src === "no_nav_jobs") qEl.value = arch === "SAAS" ? "utvikler software" : "lager logistikk drift";
-  else if (src === "fi_prh") qEl.value = arch === "SAAS" ? "Software" : "Logistics";
-  else if (src === "fr_sirene") qEl.value = arch === "SAAS" ? "logiciel saas" : "logistique distribution";
-  else if (src === "es_gleif") qEl.value = arch === "SAAS" ? "SOFTWARE" : "LOGISTICA";
-  else qEl.value = "";
+  if (src === "se_platsbanken") { qEl.value = PRESETS.sweden_archetype_presets[arch] || ""; qEl.placeholder = "Swedish job keywords"; }
+  else if (src === "no_brreg") { qEl.value = (PRESETS.norway_nace_presets[arch] || { nace: "46" }).nace; qEl.placeholder = "NACE code (e.g., 46, 62)"; }
+  else if (src === "no_nav_jobs") { qEl.value = arch === "SAAS" ? "utvikler software" : "lager logistikk drift"; qEl.placeholder = "Norwegian job keywords"; }
+  else if (src === "fi_prh") { qEl.value = arch === "SAAS" ? "Software" : "Logistics"; qEl.placeholder = "Company name keyword"; }
+  else if (src === "fr_sirene") { qEl.value = arch === "SAAS" ? "logiciel saas" : "logistique distribution"; qEl.placeholder = "French search keywords"; }
+  else if (src === "es_gleif") { qEl.value = arch === "SAAS" ? "SOFTWARE" : "LOGISTICA"; qEl.placeholder = "Spanish keyword (optional if City set)"; }
+  else { qEl.value = ""; qEl.placeholder = "Required: Danish company or 8-digit CVR"; }
 }
 
 function clearFilters() {
@@ -235,7 +237,7 @@ function clearFilters() {
   document.getElementById("filter-arch").value = "";
   document.getElementById("filter-city").value = "";
   document.getElementById("filter-tech").value = "";
-  setTab("all");
+  renderTable();
 }
 
 async function loadAll() {
@@ -243,6 +245,8 @@ async function loadAll() {
   const qual = DATA.prospects.filter(p => p.prequal_score >= 20);
   const low = DATA.prospects.filter(p => p.prequal_score < 20);
   document.getElementById("k-total").textContent = DATA.prospects.length;
+  document.getElementById("k-saved").textContent = DATA.prospects.length;
+  document.getElementById("k-session").textContent = SESSION_IDS.length;
   document.getElementById("k-qual").textContent = qual.length;
   document.getElementById("k-low").textContent = low.length;
   document.getElementById("k-alerts").textContent = (DATA.alerts || []).length;
@@ -252,7 +256,7 @@ async function loadAll() {
 
 function setTab(t) {
   ACTIVE_TAB = t;
-  ["all","qual","low","alerts","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === t));
+  ["session","all","qual","low","alerts","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === t));
   renderTable();
 }
 
@@ -278,6 +282,9 @@ function renderTable() {
   const techFilter = (document.getElementById("filter-tech").value || "").trim().toLowerCase();
 
   const rows = DATA.prospects.filter(p => {
+    if (ACTIVE_TAB === "session") {
+      if (!SESSION_IDS.includes(p.id)) return false;
+    }
     if (cFilter && p.country !== cFilter) return false;
     if (aFilter && p.archetype !== aFilter) return false;
     if (cityFilter && !(p.city || "").toLowerCase().includes(cityFilter)) return false;
@@ -288,7 +295,9 @@ function renderTable() {
   });
 
   if (!rows.length) {
-    wrap.innerHTML = `<div style="padding:20px;color:var(--muted);">No prospects match the current filters. Try clicking <strong>Clear Filters</strong> or running a new harvest above.</div>`;
+    wrap.innerHTML = ACTIVE_TAB === "session" && SESSION_IDS.length === 0
+      ? `<div style="padding:28px 20px;text-align:center;color:var(--muted);">Table is empty by default. Choose your target above and click <strong>▶ Run Live Harvest</strong> to display scraped results here.<br/><span class="sub">Previously saved prospects remain accessible in the <strong>Saved DB</strong> tab.</span></div>`
+      : `<div style="padding:20px;color:var(--muted);">No prospects match the current filters. Try clicking <strong>Clear Filters</strong> or running a new harvest above.</div>`;
     return;
   }
 
@@ -336,15 +345,16 @@ async function runHarvest() {
     if (!res.ok) {
       toast("Error: " + (d.detail || res.status));
     } else {
-      // Immediately focus the table on the newly harvested country & city on "All Prospects (Newest First)"!
-      document.getElementById("filter-country").value = SOURCE_TO_COUNTRY[src] || "";
-      document.getElementById("filter-city").value = city;
+      // Display ONLY the exact leads from the scrape you just ran!
+      SESSION_IDS = d.prospect_ids || [];
+      document.getElementById("filter-country").value = "";
+      document.getElementById("filter-city").value = "";
       document.getElementById("filter-arch").value = "";
       document.getElementById("filter-tech").value = "";
-      ACTIVE_TAB = "all";
-      ["all","qual","low","alerts","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === "all"));
-      document.getElementById("last-run-hint").textContent = `Last harvest (${d.source}): found ${d.found}, inserted ${d.inserted} new leads.`;
-      toast(`Harvested ${d.found} (${d.inserted} new) from ${d.source} — showing results below`);
+      ACTIVE_TAB = "session";
+      ["session","all","qual","low","alerts","jobs"].forEach(k => document.getElementById("tab-" + k).classList.toggle("active", k === "session"));
+      document.getElementById("last-run-hint").textContent = `Current harvest (${d.source}): showing ${SESSION_IDS.length} scraped leads (${d.inserted} new).`;
+      toast(`Harvested ${d.found} leads from ${d.source} — showing them below`);
       await loadAll();
     }
   } finally {
