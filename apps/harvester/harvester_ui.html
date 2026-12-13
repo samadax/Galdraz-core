@@ -46,7 +46,8 @@
     <span class="badge">100% Open-Source · €0 Public EU Registries · Passive DNS Technographics · VR-007 (Max 59.0)</span>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <a href="/api/harvester/export/handshake-v1" style="text-decoration:none;"><button class="primary">Export GOFE Handshake v1 (JSON)</button></a>
+    <a href="/api/harvester/export/gofe-python" style="text-decoration:none;"><button class="primary">Export GOFE-Python Bundle (JSON)</button></a>
+    <a href="/api/harvester/export/handshake-v1" style="text-decoration:none;"><button>Handshake v1 (JSON)</button></a>
     <a href="/api/harvester/export/excel" style="text-decoration:none;"><button class="green">Export Multi-Sheet Excel (.xlsx)</button></a>
   </div>
 </header>
@@ -69,6 +70,7 @@
           <option value="no_brreg">NO — Norway Brønnøysund (Official Registry)</option>
           <option value="fi_prh">FI — Finland PRH Open Data (Official Registry)</option>
           <option value="fr_sirene">FR — France INSEE SIRENE (Official Registry)</option>
+          <option value="es_gleif">ES — Spain Official Entities (GLEIF LEI Free API)</option>
           <option value="dk_cvr">DK — Denmark CVR Lookup</option>
         </select>
       </label>
@@ -109,10 +111,12 @@
     <h2>
       <span>3. Harvested Prospects Pipeline</span>
       <div style="display:flex;gap:8px;">
+        <button id="btn-batch-dns" onclick="runBatchDns()">⚡ Batch Enrich All (DNS)</button>
         <select id="filter-country" onchange="renderTable()">
           <option value="">All Countries</option>
           <option value="SE">SE</option><option value="NO">NO</option>
-          <option value="FI">FI</option><option value="FR">FR</option><option value="DK">DK</option>
+          <option value="FI">FI</option><option value="FR">FR</option>
+          <option value="ES">ES</option><option value="DK">DK</option>
         </select>
         <button onclick="loadAll()">Refresh</button>
       </div>
@@ -157,6 +161,7 @@ function applyPreset() {
   else if (src === "no_brreg") qEl.value = (PRESETS.norway_nace_presets[arch] || { nace: "46" }).nace;
   else if (src === "fi_prh") qEl.value = arch === "SAAS" ? "Software" : "Logistics";
   else if (src === "fr_sirene") qEl.value = arch === "SAAS" ? "logiciel saas" : "logistique distribution";
+  else if (src === "es_gleif") qEl.value = arch === "SAAS" ? "SOFTWARE" : "LOGISTICA";
   else qEl.value = "";
 }
 
@@ -234,8 +239,21 @@ async function enrichOne(id) {
   toast("Running passive DNS + polite selectolax scan...");
   const res = await fetch("/api/harvester/enrich/" + id, { method: "POST" });
   const d = await res.json();
-  toast(d.status === "ENRICHED" ? `Enriched stack: ${d.merged_stack || 'none detected'}` : d.message);
+  const blk = d.scan?.blocked_reason ? ` [Blocked: ${d.scan.blocked_reason}]` : "";
+  toast(d.status === "ENRICHED" ? `Enriched stack: ${d.merged_stack || 'none detected'}${blk}` : d.message);
   await loadAll();
+}
+
+async function runBatchDns() {
+  const btn = document.getElementById("btn-batch-dns");
+  btn.disabled = true; btn.textContent = "Scanning DNS...";
+  try {
+    const d = await (await fetch("/api/harvester/enrich-batch-dns", { method: "POST" })).json();
+    toast(`Batch DNS complete: scanned ${d.scanned} domains, updated ${d.updated}`);
+    await loadAll();
+  } finally {
+    btn.disabled = false; btn.textContent = "⚡ Batch Enrich All (DNS)";
+  }
 }
 
 async function runDnsProbe() {

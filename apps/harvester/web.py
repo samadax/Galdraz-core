@@ -23,6 +23,7 @@ from . import db
 from .sources import harvest_sweden_platsbanken, lookup_denmark_cvr
 from .technographics import (
     SWEDEN_ARCHETYPE_PRESETS,
+    build_gofe_python_dispatch_bundle,
     build_harvester_excel_bytes,
     build_harvester_handshake_v1,
     classify_apqc_archetype,
@@ -30,7 +31,9 @@ from .technographics import (
     harvest_finland_prh,
     harvest_france_sirene,
     harvest_norway_brreg,
+    harvest_spain_gleif,
     lookup_gleif_lei,
+    normalize_stack_list,
     scan_corporate_site_polite,
 )
 
@@ -132,6 +135,9 @@ def run_harvest(req: HarvestRequest) -> dict[str, Any]:
         elif src == "fr_sirene":
             q = req.query.strip() or "logistique distribution"
             records = harvest_france_sirene(query=q, limit=req.limit)
+        elif src == "es_gleif":
+            q = req.query.strip() or "LOGISTICA"
+            records = harvest_spain_gleif(query=q, limit=req.limit)
         elif src == "dk_cvr":
             if not req.query.strip():
                 raise HTTPException(status_code=400, detail="Enter a Danish company name or CVR number.")
@@ -222,6 +228,57 @@ def rollback_scrape_job(job_id: str) -> dict[str, Any]:
     try:
         deleted = db.rollback_job(conn, job_id)
         return {"status": "ROLLED_BACK", "job_id": job_id, "deleted_prospects": deleted}
+    finally:
+        conn.close()
+
+
+@app.post("/api/harvester/enrich-batch-dns")
+def enrich_batch_dns(limit: int = 40) -> dict[str, Any]:
+    """Passively fingerprint DNS TXT/MX records for all prospects with a domain (zero scraping)."""
+    conn = db.connect_db()
+    try:
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, domain, detected_erp_stack FROM prospects WHERE domain != '' ORDER BY id DESC LIMIT ?",
+                (min(max(limit, 1), 100),),
+            ).fetchall()
+        ]
+        updated = 0
+        for r in rows:
+            dns_stack = fingerprint_domain_dns(r["domain"])
+            if not dns_stack:
+                continue
+            merged = ", ".join(sorted(set(normalize_stack_list(r.get("detected_erp_stack")) + dns_stack)))
+            conn.execute(
+                "UPDATE prospects SET detected_erp_stack=?, updated_at=? WHERE id=?",
+                (merged, db.utc_now_iso(), r["id"]),
+            )
+            updated += 1
+        conn.commit()
+        return {"status": "COMPLETED", "scanned": len(rows), "updated": updated}
+    finally:
+        conn.close()
+
+
+@app.get("/api/harvester/export/gofe-python")
+def export_gofe_python(min_score: float = 0.0, sandbox_fictional: bool = False) -> Response:
+    conn = db.connect_db()
+    try:
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM prospects WHERE prequal_score >= ? ORDER BY prequal_score DESC",
+                (min_score,),
+            ).fetchall()
+        ]
+        run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        bundle = build_gofe_python_dispatch_bundle(rows, sandbox_fictional=sandbox_fictional)
+        return Response(
+            content=json.dumps(bundle, indent=2, ensure_ascii=False),
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="gofe_python_dispatch_bundle_{run_id}.json"'},
+        )
     finally:
         conn.close()
 

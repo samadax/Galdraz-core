@@ -7,9 +7,13 @@ import json
 from fastapi.testclient import TestClient
 
 from apps.harvester.technographics import (
+    GOFE_PYTHON_CHUNK_MAX_BYTES,
+    GOFE_PYTHON_RECORD_MAX_BYTES,
+    build_gofe_python_dispatch_bundle,
     build_harvester_excel_bytes,
     build_harvester_handshake_v1,
     classify_apqc_archetype,
+    normalize_stack_list,
 )
 from apps.harvester.web import app as harvester_app
 from apps.triage_v3.triage_app import app as triage_app
@@ -83,3 +87,62 @@ def test_harvester_web_ui_and_fixed_triage_v3_sqlite_bridge():
     assert isinstance(leads, list)
     if leads:
         assert "vr007_score" in leads[0] and "industry" in leads[0]
+
+
+def test_gofe_python_dispatch_bundle_matches_domain_py_and_size_limits():
+    """Verify exact GOFE-Python saveCustomer + saveOpportunity contract, 7 scores, 5 gates,
+    C14 list-vs-str guard, <=40KB record limit, and <=50KB chunk limit (<100KB views.py 413 cap)."""
+    # C14 type guard: list AND comma-separated string both normalize cleanly
+    assert normalize_stack_list(["Fortnox", "Stripe"]) == ["Fortnox", "Stripe"]
+    assert normalize_stack_list("Fortnox, Stripe") == ["Fortnox", "Stripe"]
+
+    rows = [
+        {
+            "id": i,
+            "company_name": f"Iberia Logistics {i} S.L.",
+            "reg_number": f"ES-LEI-0000{i}",
+            "country": "ES",
+            "city": "Madrid",
+            "domain": f"iberia{i}.es",
+            "nace_sector": "49.41 Freight",
+            "detected_erp_stack": ["Microsoft 365", "HubSpot"],  # list type tests C14!
+            "friction_signals_json": json.dumps(["Order/Sales Coordination"]),
+            "criteria_raw_json": json.dumps({
+                "problem_severity": 4, "material_impact": 3, "urgency": 4,
+                "sponsor_authority": 2, "budget_signal": 2, "data_access_fit": 1, "technical_fit": 4,
+            }),
+            "prequal_score": 59.0,
+            "vr007_status": "PENDING_VERIFICATION",
+            "gdpr_source_url": "https://api.gleif.org/v1/lei-records/TEST",
+            "gdpr_retention_expires_at": "2027-12-13T12:00:00Z",
+        }
+        for i in range(30)
+    ]
+    bundle = build_gofe_python_dispatch_bundle(rows, sandbox_fictional=False)
+    assert bundle["schema_version"] == "gofe_python_dispatch_bundle_v1"
+    assert bundle["sandbox_fictional_flag"] is False
+    assert bundle["total_prospects"] == 30
+    assert bundle["chunk_count"] >= 2  # Must auto-chunk 30 prospects under 50KB!
+
+    weights = [25, 15, 10, 15, 15, 10, 10]
+    for chunk in bundle["chunks"]:
+        assert len(json.dumps(chunk, ensure_ascii=False).encode("utf-8")) <= GOFE_PYTHON_CHUNK_MAX_BYTES
+        for item in chunk:
+            sc = item["saveCustomer"]
+            so = item["saveOpportunity"]
+            assert sc["action"] == "saveCustomer"
+            assert sc["payload"]["fictional"] is False
+            assert len(json.dumps(sc, ensure_ascii=False).encode("utf-8")) <= GOFE_PYTHON_RECORD_MAX_BYTES
+            assert so["action"] == "saveOpportunity"
+            assert len(so["payload"]["scores"]) == 7
+            assert len(so["payload"]["gates"]) == 5
+            assert all(g["state"] == "Unverified" for g in so["payload"]["gates"])
+            # Exact GOFE-Python domain.py qualify() integer math
+            gofe_total = sum(s["value"] * w // 5 for s, w in zip(so["payload"]["scores"], weights))
+            assert gofe_total == 59
+            assert len(json.dumps(so, ensure_ascii=False).encode("utf-8")) <= GOFE_PYTHON_RECORD_MAX_BYTES
+
+    # Verify HTTP endpoint
+    r_exp = h_client.get("/api/harvester/export/gofe-python")
+    assert r_exp.status_code == 200
+    assert r_exp.json()["schema_version"] == "gofe_python_dispatch_bundle_v1"

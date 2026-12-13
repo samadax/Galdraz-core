@@ -1,18 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-Galdraz Harvester v2 — Open-Source SOTA Signal & Waterfall Enrichment Engine (€0/mo).
+Galdraz Harvester v2.1 — Open-Source SOTA Signal Engine & Native GOFE-Python Feeder (€0/mo).
 
-Replicates Clay / BuiltWith / ZoomInfo core technographic & registry intelligence using:
-  1. Passive DNS TXT/MX fingerprinting (`dnspython`) — 0 scraping, 0 CAPTCHAs, ground-truth stack.
-  2. Polite `selectolax` HTML parser with `robots.txt` enforcement, 429/503 backoff & CAPTCHA hard stop.
-  3. Free, keyless official European public registries:
-     - Norway: Brønnøysundregistrene (`data.brreg.no/enhetsregisteret/api/enheter`)
-     - Finland: PRH Open Data (`avoindata.prh.fi/opendata-ytj-api/v3/companies`)
-     - France: INSEE/DINUM SIRENE (`recherche-entreprises.api.gouv.fr/search`)
-     - Global/EU: GLEIF LEI (`api.gleif.org/v1/lei-records`)
-  4. Auto-APQC Archetype Classifier (`DIST`, `MFG`, `FLD`, `SAAS`, `LOG`, `PRO`).
-  5. Versioned `harvester_handshake_v1` JSON contract for seamless GOFE Python & Triage v3 ingest.
-  6. Multi-sheet `openpyxl` Excel export (Qualified Queue + <20.0 Review Queue + Suppressed Log).
+Upgrades in v2.1 (verified against Pablo's actual GOFE-Python domain.py, views.py, catalog.json):
+  1. Native GOFE-Python Dispatch Bundle (`build_gofe_python_dispatch_bundle`):
+     - Exact `saveCustomer` + `saveOpportunity` payloads (7 positional `scores[]`, 5 positional `gates[]`)
+     - Enforces <= 40,000 bytes per Record (domain.py) and <= 50,000 bytes per HTTP chunk (views.py < 100KB)
+     - Explicit `sandbox_fictional` safety toggle so real PII never enters fictional rehearsal DBs.
+  2. Auto-Passive DNS TXT/MX fingerprinting (`dnspython`) during NO/FI/FR registry harvests (~50ms/domain).
+  3. Free keyless Spain (`ES`) official entity adapter via GLEIF LEI (`api.gleif.org/v1/lei-records`).
+  4. Unified `_get_with_backoff` HTTP client respecting `Retry-After` & 429/503 across all registries.
+  5. Strict `C14` type normalization (`list[str]` or comma-separated `str`) + `blocked_reason` propagation.
 """
 from __future__ import annotations
 
@@ -23,7 +21,6 @@ import re
 import time
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import urlparse
 from urllib.robotparser import RobotFileParser
 
 import dns.resolver
@@ -32,7 +29,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
-from .prequalifier import detect_erp_stack, prequalify_prospect
+from .prequalifier import HARD_STOP_IDS, detect_erp_stack, prequalify_prospect
 from .sources import EMAIL_RE, PHONE_RE, USER_AGENT, extract_domain, filter_corporate_emails
 
 # ---------------------------------------------------------------------------
@@ -63,9 +60,6 @@ CAPTCHA_PATTERNS = re.compile(
     re.I,
 )
 
-# ---------------------------------------------------------------------------
-# 2. Archetype-Targeted Sweden Platsbanken Presets
-# ---------------------------------------------------------------------------
 SWEDEN_ARCHETYPE_PRESETS: dict[str, str] = {
     "DIST": "orderkoordinator lager Fortnox Monitor",
     "MFG": "produktionsplanerare Monitor G5 affärssystem",
@@ -75,8 +69,54 @@ SWEDEN_ARCHETYPE_PRESETS: dict[str, str] = {
     "PRO": "projektkoordinator konsultchef resursplanering",
 }
 
+# Exact positional order from Pablo's GOFE-Python/gofe/catalog.json
+GOFE_PYTHON_CRITERIA_KEYS: tuple[str, ...] = (
+    "problem_severity",
+    "material_impact",
+    "urgency",
+    "sponsor_authority",
+    "budget_signal",
+    "data_access_fit",
+    "technical_fit",
+)
 
-def fingerprint_domain_dns(domain: str, timeout: float = 3.0) -> list[str]:
+GOFE_PYTHON_RECORD_MAX_BYTES = 40_000
+GOFE_PYTHON_CHUNK_MAX_BYTES = 50_000  # Safely under GOFE-Python views.py 100,000-byte HTTP 413 cap
+
+
+def normalize_stack_list(raw: Any) -> list[str]:
+    """C14 type guard: accept list[str], comma-separated str, or None cleanly."""
+    if not raw:
+        return []
+    if isinstance(raw, list):
+        return sorted({str(x).strip() for x in raw if str(x).strip()})
+    return sorted({x.strip() for x in str(raw).split(",") if x.strip()})
+
+
+def _get_with_backoff(
+    client: httpx.Client,
+    url: str,
+    params: dict[str, Any] | None = None,
+    max_attempts: int = 3,
+) -> httpx.Response:
+    """Polite HTTP GET honoring Retry-After headers and exponential backoff on 429/503."""
+    last_resp: httpx.Response | None = None
+    for attempt in range(max_attempts):
+        resp = client.get(url, params=params)
+        last_resp = resp
+        if resp.status_code not in (429, 503):
+            return resp
+        retry_after = resp.headers.get("Retry-After")
+        try:
+            wait = min(float(retry_after), 10.0) if retry_after else 1.5 * (attempt + 1)
+        except ValueError:
+            wait = 1.5 * (attempt + 1)
+        time.sleep(wait)
+    assert last_resp is not None
+    return last_resp
+
+
+def fingerprint_domain_dns(domain: str, timeout: float = 2.5) -> list[str]:
     """Passively query DNS MX & TXT records to fingerprint real SaaS/ERP/mail infrastructure."""
     dom = extract_domain(domain)
     if not dom:
@@ -95,21 +135,20 @@ def fingerprint_domain_dns(domain: str, timeout: float = 3.0) -> list[str]:
     blob = "\n".join(raw_records)
     if not blob:
         return []
-    found = [name for name, pat in DNS_SIGNATURES if pat.search(blob)]
-    return sorted(set(found))
+    return sorted({name for name, pat in DNS_SIGNATURES if pat.search(blob)})
 
 
 def classify_apqc_archetype(
     nace_sector: str = "",
     text_blob: str = "",
-    erp_stack: list[str] | None = None,
+    erp_stack: list[str] | str | None = None,
 ) -> str:
     """Deterministically classify a prospect into one of Galdraz's 6 APQC archetypes
     (DIST, MFG, FLD, SAAS, LOG, PRO) for seamless Triage v3 / GOFE routing."""
     nace = (nace_sector or "").strip()
-    low = f"{nace} {text_blob or ''} {' '.join(erp_stack or [])}".lower()
+    stack_list = normalize_stack_list(erp_stack)
+    low = f"{nace} {text_blob or ''} {' '.join(stack_list)}".lower()
 
-    # Check NACE 2-digit prefixes first (standard EU NACE Rev. 2)
     m = re.match(r"^(\d{2})", nace)
     if m:
         code2 = int(m.group(1))
@@ -119,14 +158,13 @@ def classify_apqc_archetype(
             return "DIST"
         if 49 <= code2 <= 53:
             return "LOG"
-        if code2 in (43, 33, 81):
+        if code2 in (43, 81):
             return "FLD"
         if code2 in (62, 63):
             return "SAAS"
         if 69 <= code2 <= 74:
             return "PRO"
 
-    # Keyword / stack fallback
     if any(k in low for k in ("saas", "software", "mjukvara", "cloud", "hubspot", "stripe", "intercom", "jira")):
         return "SAAS"
     if any(k in low for k in ("transport", "freight", "spedit", "3pl", "logistics", "logistik", "åkeri")):
@@ -147,12 +185,12 @@ def _robots_allows(base_url: str, user_agent: str = USER_AGENT) -> bool:
         rp.read()
         return rp.can_fetch(user_agent, base_url)
     except Exception:
-        return True  # If robots.txt unreachable/404, proceed politely
+        return True
 
 
 def scan_corporate_site_polite(domain: str, timeout: float = 10.0) -> dict[str, Any]:
-    """Polite waterfall enricher: DNS TXT/MX first -> robots.txt check -> selectolax HTML scan.
-    Never bypasses CAPTCHAs; backs off on 429/503."""
+    """Polite waterfall enricher: DNS TXT/MX first -> robots.txt check -> selectolax Lexbor scan.
+    Never bypasses CAPTCHAs; backs off on 429/503; propagates blocked_reason."""
     dom = extract_domain(domain)
     if not dom:
         return {"domain": "", "dns_stack": [], "erp_stack": [], "emails": [], "phones": [], "blocked_reason": "empty_domain"}
@@ -177,17 +215,11 @@ def scan_corporate_site_polite(domain: str, timeout: float = 10.0) -> dict[str, 
     with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
         for path in ("", "/contact", "/kontakt", "/about", "/om-oss"):
             url = base + path
-            resp = None
-            for attempt in range(2):
-                try:
-                    resp = client.get(url)
-                    if resp.status_code in (429, 503):
-                        time.sleep(1.5 * (attempt + 1))
-                        continue
-                    break
-                except httpx.HTTPError:
-                    break
-            if not resp or resp.status_code != 200:
+            try:
+                resp = _get_with_backoff(client, url, max_attempts=2)
+            except httpx.HTTPError:
+                continue
+            if resp.status_code != 200:
                 continue
             html = resp.text[:250_000]
             if CAPTCHA_PATTERNS.search(html):
@@ -217,7 +249,7 @@ def scan_corporate_site_polite(domain: str, timeout: float = 10.0) -> dict[str, 
 
 
 # ---------------------------------------------------------------------------
-# 3. Free, Keyless Official European Public Registry Adapters (€0/mo)
+# 2. Free, Keyless Official European Public Registry Adapters (€0/mo)
 # ---------------------------------------------------------------------------
 def _make_provenance(source_url: str, status_code: int, raw_body: bytes, adapter: str) -> dict[str, Any]:
     return {
@@ -235,10 +267,10 @@ def harvest_norway_brreg(
     min_employees: int = 15,
     max_employees: int = 250,
     limit: int = 20,
+    auto_dns: bool = True,
     timeout: float = 15.0,
 ) -> list[dict[str, Any]]:
-    """Query Norway's official free Brønnøysundregistrene API (zero API key required).
-    Returns pre-qualified VR-007 prospects with exact Norwegian org_nr, employee count, NACE & website."""
+    """Query Norway's official free Brønnøysundregistrene API + optional auto-DNS fingerprinting."""
     url = "https://data.brreg.no/enhetsregisteret/api/enheter"
     params = {
         "naeringskode": nace_prefix,
@@ -247,9 +279,9 @@ def harvest_norway_brreg(
         "size": min(max(limit, 1), 50),
     }
     with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
-        r = client.get(url, params=params)
+        r = _get_with_backoff(client, url, params=params)
         r.raise_for_status()
-        prov = _make_provenance(str(r.url), r.status_code, r.content, "brreg_no_v1")
+        prov = _make_provenance(str(r.url), r.status_code, r.content, "brreg_no_v2")
         data = r.json()
 
     enheter = (data.get("_embedded") or {}).get("enheter") or []
@@ -267,7 +299,8 @@ def harvest_norway_brreg(
         addr = e.get("forretningsadresse") or {}
         city = (addr.get("poststed") or "").title()
         domain = extract_domain(e.get("hjemmeside") or "")
-        archetype = classify_apqc_archetype(nace_str, name)
+        dns_stack = fingerprint_domain_dns(domain) if (auto_dns and domain) else []
+        archetype = classify_apqc_archetype(nace_str, name, dns_stack)
 
         scored = prequalify_prospect(
             company_name=name,
@@ -276,6 +309,7 @@ def harvest_norway_brreg(
             employees=int(emp) if emp is not None else None,
             nace_sector=nace_str,
             source_text=f"{name} {nace_str}",
+            detected_erps=dns_stack or None,
         )
         scored.update({
             "company_name": name,
@@ -285,6 +319,7 @@ def harvest_norway_brreg(
             "employees_band": f"{emp}" if emp is not None else "",
             "reg_number": f"NO-{org_nr}" if org_nr else "",
             "domain": domain,
+            "detected_erp_stack": ", ".join(sorted(set(normalize_stack_list(scored.get("detected_erp_stack")) + dns_stack))),
             "gdpr_source_url": f"https://data.brreg.no/enhetsregisteret/api/enheter/{org_nr}",
             "archetype": archetype,
             "evidence_provenance": prov,
@@ -297,13 +332,14 @@ def harvest_norway_brreg(
 def harvest_finland_prh(
     name_query: str = "Logistics",
     limit: int = 15,
+    auto_dns: bool = True,
     timeout: float = 15.0,
 ) -> list[dict[str, Any]]:
-    """Query Finland's official free PRH Open Data YTJ API (zero API key required)."""
+    """Query Finland's official free PRH Open Data YTJ API + optional auto-DNS fingerprinting."""
     url = "https://avoindata.prh.fi/opendata-ytj-api/v3/companies"
     params = {"name": name_query, "page": 1}
     with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
-        r = client.get(url, params=params)
+        r = _get_with_backoff(client, url, params=params)
         r.raise_for_status()
         prov = _make_provenance(str(r.url), r.status_code, r.content, "prh_fi_v3")
         data = r.json()
@@ -325,13 +361,15 @@ def harvest_finland_prh(
         nace_str = f"{nace_code} {nace_desc}".strip()
         web = ((c.get("website") or {}).get("url") or "").strip()
         domain = extract_domain(web)
-        archetype = classify_apqc_archetype(nace_str, name)
+        dns_stack = fingerprint_domain_dns(domain) if (auto_dns and domain) else []
+        archetype = classify_apqc_archetype(nace_str, name, dns_stack)
 
         scored = prequalify_prospect(
             company_name=name,
             country="FI",
             nace_sector=nace_str,
             source_text=f"{name} {nace_str}",
+            detected_erps=dns_stack or None,
         )
         scored.update({
             "company_name": name,
@@ -340,6 +378,7 @@ def harvest_finland_prh(
             "nace_sector": nace_str,
             "reg_number": f"FI-{bid}" if bid else "",
             "domain": domain,
+            "detected_erp_stack": ", ".join(sorted(set(normalize_stack_list(scored.get("detected_erp_stack")) + dns_stack))),
             "gdpr_source_url": f"https://avoindata.prh.fi/opendata-ytj-api/v3/companies?businessId={bid}",
             "archetype": archetype,
             "evidence_provenance": prov,
@@ -358,7 +397,7 @@ def harvest_france_sirene(
     url = "https://recherche-entreprises.api.gouv.fr/search"
     params = {"q": query, "per_page": min(max(limit, 1), 25), "etat_administratif": "A"}
     with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
-        r = client.get(url, params=params)
+        r = _get_with_backoff(client, url, params=params)
         r.raise_for_status()
         prov = _make_provenance(str(r.url), r.status_code, r.content, "sirene_fr_v1")
         data = r.json()
@@ -396,14 +435,67 @@ def harvest_france_sirene(
     return results
 
 
+def harvest_spain_gleif(
+    query: str = "LOGISTICA",
+    limit: int = 15,
+    timeout: float = 15.0,
+) -> list[dict[str, Any]]:
+    """Query free official GLEIF LEI API filtered to Spain (ES) legal entities (zero API key)."""
+    url = "https://api.gleif.org/api/v1/lei-records"
+    params = {
+        "filter[entity.legalAddress.country]": "ES",
+        "filter[entity.legalName]": query,
+        "page[size]": min(max(limit, 1), 30),
+    }
+    with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.api+json"}) as client:
+        r = _get_with_backoff(client, url, params=params)
+        r.raise_for_status()
+        prov = _make_provenance(str(r.url), r.status_code, r.content, "gleif_es_v1")
+        data = r.json()
+
+    results: list[dict[str, Any]] = []
+    for rec in data.get("data") or []:
+        lei = (rec.get("id") or "").strip()
+        attr = rec.get("attributes") or {}
+        ent = attr.get("entity") or {}
+        if ent.get("status") != "ACTIVE":
+            continue
+        name = ((ent.get("legalName") or {}).get("name") or "").strip()
+        if not name:
+            continue
+        addr = ent.get("legalAddress") or {}
+        city = (addr.get("city") or "").title()
+        archetype = classify_apqc_archetype("", f"{name} {query}")
+
+        scored = prequalify_prospect(
+            company_name=name,
+            country="ES",
+            city=city,
+            source_text=f"{name} {query}",
+        )
+        scored.update({
+            "company_name": name,
+            "country": "ES",
+            "city": city,
+            "nace_sector": "",
+            "reg_number": f"ES-LEI-{lei[:12]}" if lei else "",
+            "gdpr_source_url": f"https://api.gleif.org/api/v1/lei-records/{lei}",
+            "archetype": archetype,
+            "evidence_provenance": prov,
+            "idempotency_key": f"harvester:ES:gleif:{lei or hashlib.md5(name.encode()).hexdigest()[:8]}",
+        })
+        results.append(scored)
+    return results
+
+
 def lookup_gleif_lei(company_name: str, country: str = "", timeout: float = 12.0) -> list[dict[str, Any]]:
     """Query free global GLEIF LEI API for verified legal entity & headquarters data."""
-    url = "https://api.gleif.org/v1/lei-records"
+    url = "https://api.gleif.org/api/v1/lei-records"
     params: dict[str, Any] = {"filter[entity.legalName]": company_name, "page[size]": 5}
     if country:
         params["filter[entity.legalAddress.country]"] = country.upper()
-    with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
-        r = client.get(url, params=params)
+    with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.api+json"}) as client:
+        r = _get_with_backoff(client, url, params=params)
         r.raise_for_status()
         data = r.json()
     out: list[dict[str, Any]] = []
@@ -422,11 +514,146 @@ def lookup_gleif_lei(company_name: str, country: str = "", timeout: float = 12.0
 
 
 # ---------------------------------------------------------------------------
-# 4. Versioned GOFE / Triage Feeder Contract (`harvester_handshake_v1`)
+# 3. Native GOFE-Python Dispatch Bundle (Exact domain.py / views.py Contract!)
+# ---------------------------------------------------------------------------
+def build_gofe_python_dispatch_bundle(
+    prospect_rows: list[dict[str, Any]],
+    sandbox_fictional: bool = False,
+    owner: str = "Samuel",
+) -> dict[str, Any]:
+    """Emit byte-for-byte compatible `saveCustomer` + `saveOpportunity` payloads for Pablo's
+    actual GOFE-Python (Django/PostgreSQL `domain.py` + `catalog.json`):
+      - Exact 7-element positional `scores[]` array (0..5 integer values, capped at 59/100)
+      - Exact 5-element positional `gates[]` array (`Unverified` until human discovery)
+      - Strict <= 40,000-byte Record check & <= 50,000-byte HTTP chunking (under views.py 100KB 413 cap)
+      - Explicit `sandbox_fictional` safety flag (False by default so real PII never enters fictional sandbox).
+    """
+    items: list[dict[str, Any]] = []
+    for row in prospect_rows:
+        name = (row.get("company_name") or "Unnamed Prospect").strip()[:120]
+        country = (row.get("country") or "EU").upper()
+        city = (row.get("city") or "").strip()
+        location = f"{city}, {country}".strip(", ")[:120]
+        reg = (row.get("reg_number") or "").strip()
+        dom = (row.get("domain") or "").strip()
+        stack_list = normalize_stack_list(row.get("detected_erp_stack"))
+        stack_str = ", ".join(stack_list)[:300]
+        raw_crit = (
+            json.loads(row["criteria_raw_json"])
+            if isinstance(row.get("criteria_raw_json"), str) and row.get("criteria_raw_json")
+            else (row.get("criteria_raw") or {})
+        )
+        frictions = (
+            json.loads(row["friction_signals_json"])
+            if isinstance(row.get("friction_signals_json"), str) and row.get("friction_signals_json")
+            else (row.get("friction_signals") or [])
+        )
+        src_url = (row.get("gdpr_source_url") or "Public B2B Registry")[:300]
+        arch_code = row.get("archetype") or classify_apqc_archetype(row.get("nace_sector") or "", name, stack_list)
+
+        save_customer = {
+            "action": "saveCustomer",
+            "payload": {
+                "name": name,
+                "contact": (row.get("public_contact_name") or "")[:120],
+                "email": (row.get("corporate_email") or "")[:160],
+                "phone": (row.get("corporate_phone") or "")[:50],
+                "location": location,
+                "fictional": bool(sandbox_fictional),
+            },
+        }
+
+        # Exact 7-item positional scores[] matching GOFE-Python/gofe/catalog.json
+        scores_arr: list[dict[str, Any]] = []
+        for ckey in GOFE_PYTHON_CRITERIA_KEYS:
+            val = raw_crit.get(ckey)
+            int_val = int(val) if isinstance(val, (int, float)) and 0 <= int(val) <= 5 else 0
+            ev_txt = f"Public signal ({ckey}={int_val}/5; cap VR-007<=59). Source: {src_url}"[:650]
+            scores_arr.append({"value": int_val, "evidence": ev_txt})
+
+        # Exact 5-item positional gates[] matching GOFE-Python/gofe/catalog.json
+        gates_arr = [
+            {
+                "state": "Unverified",
+                "evidence": f"Pending human discovery ({gid}). Automated scrape cannot self-verify."[:650],
+            }
+            for gid in HARD_STOP_IDS
+        ]
+
+        save_opportunity = {
+            "action": "saveOpportunity",
+            "payload": {
+                "customerId": "<LINK_FROM_SAVE_CUSTOMER_RESPONSE>",
+                "intake": {
+                    "title": f"{name} — Operational Triage ({arch_code})"[:300],
+                    "owner": owner[:300],
+                    "sponsor": (row.get("public_contact_title") or "Pending verification")[:300],
+                    "budget": "",
+                    "systems": stack_str or "Pending DNS/web enrichment",
+                    "trigger": (row.get("outreach_hook") or f"Public registry signal ({country})")[:300],
+                    "incident": ("; ".join(frictions) or f"Archetype {arch_code} operational pre-qualification")[:1800],
+                    "constraints": f"Reg: {reg or 'N/A'} | Domain: {dom or 'N/A'} | GDPR Art.6(1)(f) TTL: {row.get('gdpr_retention_expires_at', '')}"[:300],
+                    "nextAction": "Confirm sponsor & schedule 30-min Stage 0 Preliminary Discovery"[:300],
+                    "readiness": "Automated VR-007 pre-qualification only (max 59/100); all 5 hard stops Unverified."[:1800],
+                    "target": "",
+                    "due": "",
+                },
+                "scores": scores_arr,
+                "gates": gates_arr,
+            },
+        }
+
+        # Enforce GOFE-Python's 40,000-byte single-Record ceiling
+        assert len(json.dumps(save_customer, ensure_ascii=False).encode("utf-8")) <= GOFE_PYTHON_RECORD_MAX_BYTES
+        assert len(json.dumps(save_opportunity, ensure_ascii=False).encode("utf-8")) <= GOFE_PYTHON_RECORD_MAX_BYTES
+
+        items.append({
+            "idempotency_key": f"harvester:{country}:gofe:{reg or dom or row.get('id', 0)}",
+            "recommended_apqc_archetype": arch_code,
+            "vr007_automated_score": float(row.get("prequal_score") or 0.0),
+            "saveCustomer": save_customer,
+            "saveOpportunity": save_opportunity,
+        })
+
+    # Chunk items into <= 50,000-byte batches (safely under GOFE-Python views.py 100KB HTTP 413 limit)
+    chunks: list[list[dict[str, Any]]] = []
+    cur_chunk: list[dict[str, Any]] = []
+    cur_bytes = 2
+    for it in items:
+        sz = len(json.dumps(it, ensure_ascii=False).encode("utf-8")) + 2
+        if cur_chunk and (cur_bytes + sz) > GOFE_PYTHON_CHUNK_MAX_BYTES:
+            chunks.append(cur_chunk)
+            cur_chunk = [it]
+            cur_bytes = 2 + sz
+        else:
+            cur_chunk.append(it)
+            cur_bytes += sz
+    if cur_chunk:
+        chunks.append(cur_chunk)
+
+    return {
+        "schema_version": "gofe_python_dispatch_bundle_v1",
+        "target_runtime": "GOFE-Python (Django/PostgreSQL domain.py + views.py)",
+        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "sandbox_fictional_flag": bool(sandbox_fictional),
+        "sandbox_warning": (
+            "fictional=False (LIVE B2B DATA): Do NOT import into Pablo's fictional sandbox until GOFE-Python live mode is authorized."
+            if not sandbox_fictional
+            else "fictional=True (REHEARSAL SANDBOX ONLY)"
+        ),
+        "record_max_bytes_verified": GOFE_PYTHON_RECORD_MAX_BYTES,
+        "chunk_max_bytes_verified": GOFE_PYTHON_CHUNK_MAX_BYTES,
+        "total_prospects": len(items),
+        "chunk_count": len(chunks),
+        "chunks": chunks,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4. Versioned Generic Feeder Contract (`harvester_handshake_v1`)
 # ---------------------------------------------------------------------------
 def build_harvester_handshake_v1(prospect_rows: list[dict[str, Any]], run_id: str = "manual") -> dict[str, Any]:
-    """Build versioned, idempotent feeder JSON for seamless ingestion into Pablo's GOFE Python v0.1.33
-    and Samuel's Triage v3 — zero duplicates, full evidence provenance, strict VR-007 compliance."""
+    """Versioned, idempotent feeder JSON with C14 list/str normalization & blocked_reason propagation."""
     items: list[dict[str, Any]] = []
     for row in prospect_rows:
         country = (row.get("country") or "EU").upper()
@@ -435,8 +662,8 @@ def build_harvester_handshake_v1(prospect_rows: list[dict[str, Any]], run_id: st
         key_part = reg or dom or str(row.get("id", "0"))
         idem_key = f"harvester:{country}:registry:{key_part}:{run_id}"
         nace = row.get("nace_sector") or ""
-        erp = row.get("detected_erp_stack") or ""
-        archetype = row.get("archetype") or classify_apqc_archetype(nace, f"{row.get('company_name', '')} {erp}")
+        stack_list = normalize_stack_list(row.get("detected_erp_stack"))
+        archetype = row.get("archetype") or classify_apqc_archetype(nace, f"{row.get('company_name', '')}", stack_list)
         items.append({
             "idempotency_key": idem_key,
             "source_prospect_id": row.get("id"),
@@ -451,15 +678,16 @@ def build_harvester_handshake_v1(prospect_rows: list[dict[str, Any]], run_id: st
                 "recommended_apqc_archetype": archetype,
             },
             "signals": {
-                "detected_erp_and_dns_stack": [x.strip() for x in erp.split(",") if x.strip()],
-                "friction_signals": json.loads(row.get("friction_signals_json") or "[]"),
+                "detected_erp_and_dns_stack": stack_list,
+                "friction_signals": json.loads(row.get("friction_signals_json") or "[]") if isinstance(row.get("friction_signals_json"), str) else (row.get("friction_signals") or []),
                 "outreach_hook": row.get("outreach_hook", ""),
+                "blocked_reason": row.get("blocked_reason", ""),
             },
             "vr007_prequalification": {
                 "automated_score": float(row.get("prequal_score") or 0.0),
                 "max_automated_ceiling": 59.0,
                 "status": row.get("vr007_status") or "PENDING_VERIFICATION",
-                "hard_stops": json.loads(row.get("hard_stops_json") or "{}"),
+                "hard_stops": json.loads(row.get("hard_stops_json") or "{}") if isinstance(row.get("hard_stops_json"), str) else (row.get("hard_stops") or {}),
             },
             "corporate_contact": {
                 "email": row.get("corporate_email", ""),
@@ -478,7 +706,7 @@ def build_harvester_handshake_v1(prospect_rows: list[dict[str, Any]], run_id: st
     return {
         "schema_version": "harvester_handshake_v1",
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "producer": "galdraz-harvester-v2",
+        "producer": "galdraz-harvester-v2.1",
         "target_consumers": ["GOFE-Python-v0.1.33+", "Galdraz-Triage-v3"],
         "record_count": len(items),
         "prospects": items,
@@ -493,11 +721,7 @@ def build_harvester_excel_bytes(
     suppressions: list[dict[str, Any]],
     min_score: float = 20.0,
 ) -> bytes:
-    """Export 3 clean sheets:
-      1) Outreach Queue (>= min_score)
-      2) Low-Signal Review Queue (< min_score — zero silent discards!)
-      3) GDPR Art. 17 Suppression Audit Log (hashed only, zero PII)
-    """
+    """Export 3 clean sheets with C14 type normalization."""
     wb = Workbook()
     hdr_fill = PatternFill("solid", fgColor="0F172A")
     hdr_font = Font(color="FFFFFF", bold=True)
@@ -516,12 +740,12 @@ def build_harvester_excel_bytes(
             c.font = hdr_font
         for r in rows:
             nace = r.get("nace_sector") or ""
-            erp = r.get("detected_erp_stack") or ""
-            arch_code = r.get("archetype") or classify_apqc_archetype(nace, f"{r.get('company_name', '')} {erp}")
+            stack_list = normalize_stack_list(r.get("detected_erp_stack"))
+            arch_code = r.get("archetype") or classify_apqc_archetype(nace, f"{r.get('company_name', '')}", stack_list)
             ws.append([
                 r.get("id"), r.get("company_name"), r.get("country"), r.get("city"),
                 r.get("reg_number"), arch_code, nace, r.get("employees_band"),
-                r.get("prequal_score"), r.get("vr007_status"), erp,
+                r.get("prequal_score"), r.get("vr007_status"), ", ".join(stack_list),
                 r.get("corporate_email"), r.get("corporate_phone"), r.get("domain"),
                 r.get("outreach_hook"), r.get("gdpr_source_url"),
             ])
