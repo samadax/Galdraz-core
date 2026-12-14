@@ -172,7 +172,20 @@ def publish_to_gh_pages(site_dir: Path, remote_url: str | None = None) -> str:
             else:
                 shutil.copy2(item, dest)
 
+        git_name = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "config", "user.name"],
+            capture_output=True,
+            text=True,
+        ).stdout.strip() or "Galdraz Builder"
+        git_email = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "config", "user.email"],
+            capture_output=True,
+            text=True,
+        ).stdout.strip() or "noreply@github.com"
+
         subprocess.run(["git", "-C", str(tmp_path), "init", "-b", "gh-pages"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", git_name], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tmp_path), "config", "user.email", git_email], check=True, capture_output=True)
         subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True, capture_output=True)
         subprocess.run(
             ["git", "-C", str(tmp_path), "commit", "-m", f"deploy(pages): Galdraz Triage v3 demo from {head_sha}"],
