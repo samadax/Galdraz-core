@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Galdraz Triage v3 — Dynamic Branching Tree (Stage 0 → PRD-001 | PRD-002 | PRD-003)</title>
-  <script src="/static/vendor/bpmn-navigated-viewer.min.js"></script>
+  <script src="static/vendor/bpmn-navigated-viewer.min.js"></script>
   <style>
     :root {
       --bg: #0b0f17;
@@ -1043,6 +1043,7 @@
       stage2: null,
       stage3: null,
     };
+    window.STATE = STATE;
 
     function toast(msg) {
       const el = document.getElementById("toast");
@@ -1097,8 +1098,30 @@
       const l = JSON.parse(val);
       document.getElementById("s0-company").value = l.company_name || "";
       if (l.country) document.getElementById("s0-country").value = l.country;
+      if (l.total_employees) document.getElementById("s0-employees").value = l.total_employees;
+      if (l.primary_contact) document.getElementById("s0-contact").value = l.primary_contact;
+      if (l.detected_erp_stack) {
+        const stackSel = document.getElementById("s0-stack");
+        if ([...stackSel.options].some(o => o.value === l.detected_erp_stack)) {
+          stackSel.value = l.detected_erp_stack;
+        }
+      }
+      if (l.archetype && TREE && TREE.archetypes && TREE.archetypes[l.archetype]) {
+        document.getElementById("s0-archetype").value = l.archetype;
+        onArchetypeChange(true);
+      }
+      if (l.demo_symptoms && typeof l.demo_symptoms === "object") {
+        STATE.stage0.departments.forEach(d => {
+          if (Array.isArray(l.demo_symptoms[d.code])) {
+            d.symptoms = [...l.demo_symptoms[d.code]];
+          }
+        });
+        renderStage0Departments();
+      }
       syncStage0Meta();
+      const p = refreshStage0Compilation();
       toast("Pulled warm lead: " + l.company_name);
+      return p;
     }
 
     async function loadSavedCasesList() {
@@ -1568,8 +1591,14 @@
 
     async function loadApprovalsLog() {
       const data = await (await fetch("/api/v3/approvals/" + encodeURIComponent(STATE.case_id))).json();
+      const cv = data.chain_verification;
+      const chainBadge = cv
+        ? (cv.valid
+          ? `<span class="badge" style="color:#86efac;border-color:var(--green);margin-left:6px;">SHA-256 Chain Valid (${cv.checked})</span>`
+          : `<span class="badge" style="color:#fca5a5;border-color:var(--red);margin-left:6px;">CHAIN TAMPER DETECTED @ #${cv.broken_index + 1}</span>`)
+        : "";
       document.getElementById("s1-approvals-log").innerHTML = (data.approvals || []).length
-        ? "<strong>Tamper-Evident Approval Log:</strong><br/>" + data.approvals.map(a =>
+        ? "<strong>Approval Hash-Chain Log:</strong>" + chainBadge + "<br/>" + data.approvals.map(a =>
           `• [${a.timestamp_utc.slice(0, 19)}Z] <strong>${a.action_type}</strong> by ${a.approver_name} (${a.written_reference}) · hash:${a.record_hash.slice(0, 12)}`
         ).join("<br/>")
         : "No written approvals locked yet for this case.";
@@ -1737,6 +1766,17 @@
       renderStage3();
     }
 
+    function downloadDemoArtifact(kind) {
+      const dl = window._LAST_GOFE_DOWNLOADS && window._LAST_GOFE_DOWNLOADS[kind];
+      if (!dl) return;
+      const blob = new Blob([dl.content], { type: dl.mime || "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = dl.filename;
+      a.click();
+      toast("Downloaded " + dl.filename);
+    }
+
     async function exportAtomicGofe() {
       const res = await fetch("/api/v3/export-gofe", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -1749,12 +1789,20 @@
         }),
       });
       const data = await res.json();
+      window._LAST_GOFE_DOWNLOADS = data.downloads || null;
+      const dlBar = data.downloads ? `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <button type="button" class="primary" onclick="downloadDemoArtifact('gofe_schema2_json')">⬇ Download GOFE Schema 2 (.json)</button>
+        <button type="button" onclick="downloadDemoArtifact('sidecar_json')">⬇ Download Sidecar (.json)</button>
+        <button type="button" onclick="downloadDemoArtifact('bpmn_xml')">⬇ Download BPMN 2.0.2 (.bpmn)</button>
+      </div>` : "";
       document.getElementById("s3-export-result").innerHTML = `
     <div class="banner ok">
       <strong>EXPORTED ATOMICALLY (GOFE.exe Schema: ${data.gofe_schema}):</strong><br/>
       • GOFE Inbox JSON: <code>${data.files.gofe_schema2_json}</code><br/>
       • Sidecar JSON: <code>${data.files.sidecar_json}</code><br/>
       • OMG BPMN 2.0.2 XML (with DI): <code>${data.files.bpmn_xml}</code>
+      ${dlBar}
     </div>`;
       toast("Atomic GOFE.exe Schema 2 package exported");
     }

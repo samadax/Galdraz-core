@@ -2,6 +2,11 @@
 
 Public engineering repository for **Galdraz | Solutions Engineering** (`samadax/Galdraz-core`).
 
+## Live Interactive Demo (Triage v3)
+
+- **Online Demo (GitHub Pages · CPython 3.12 WebAssembly + Offline `bpmn-js@18.33.1`):** https://samadax.github.io/Galdraz-core/
+  - Runs the unmodified `apps/triage_v3` Python engine locally in the browser via Pyodide WASM (`localStorage` sandbox, zero external telemetry), including Stage 0 Auto-Vitals & 1-Page PDF, PRD-001 Surgical Questions & 40h Hour-Gate, PRD-002 Interactive OMG BPMN 2.0.2 Swimlanes + Dual-RACI + FMEA + ISO 9001 SOPs, and PRD-003 Atomic `GOFE.exe` (`"Schema": 2`) downloads.
+
 ## Clean Modular Architecture (3-App Pipeline)
 
 ```text

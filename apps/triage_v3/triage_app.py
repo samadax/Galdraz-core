@@ -237,7 +237,12 @@ def v3_list_approvals(case_id: str) -> dict[str, Any]:
             "FROM commercial_approvals WHERE case_id = ? ORDER BY id ASC",
             (case_id,),
         ).fetchall()
-    return {"case_id": case_id, "approvals": [dict(r) for r in rows]}
+    approvals = [dict(r) for r in rows]
+    return {
+        "case_id": case_id,
+        "approvals": approvals,
+        "chain_verification": tv3.verify_approval_chain(approvals),
+    }
 
 
 @app.post("/api/v3/export-gofe")

@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 build/
 dist/
+_site/
 *.egg-info/
 
 # Local Runtime Data & Harvested Leads (GDPR: Never commit lead PII or local SQLite DBs)

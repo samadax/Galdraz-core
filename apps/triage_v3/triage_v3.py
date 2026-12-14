@@ -23,13 +23,8 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+import textwrap
 from typing import Any, Dict, List, Optional, Tuple
-
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from apps.triage_v3 import archetypes as arch
 
@@ -482,8 +477,9 @@ def evaluate_v3_stage1(
         })
 
     # Hour-Gated Dynamic Rescoping (40h PRD-001 Department baseline)
-    hours_spent = float(stage1.get("hours_spent") or 0.0)
-    hours_budgeted = float(stage1.get("hours_budgeted") or 40.0)
+    hours_spent = max(0.0, float(stage1.get("hours_spent") or 0.0))
+    raw_budget = float(stage1.get("hours_budgeted") or 40.0)
+    hours_budgeted = raw_budget if raw_budget > 0 else 40.0
     has_cross_dept_discrepancy = any(p["out_of_contracted_scope"] for p in courtesy_probes_triggered) or bool(
         stage1.get("discrepancy_in_other_dept")
     )
@@ -981,6 +977,25 @@ def compute_approval_hash(
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def verify_approval_chain(records: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Verify sequential SHA-256 linkage across stored approval records."""
+    prev = "GENESIS"
+    for idx, rec in enumerate(records):
+        expected_prev = rec.get("prev_hash", "")
+        expected_hash = compute_approval_hash(
+            case_id=str(rec.get("case_id", "")),
+            action_type=str(rec.get("action_type", "")),
+            approver_name=str(rec.get("approver_name", "")),
+            written_reference=str(rec.get("written_reference", "")),
+            timestamp_utc=str(rec.get("timestamp_utc", "")),
+            prev_hash=prev,
+        )
+        if expected_prev != prev or rec.get("record_hash") != expected_hash:
+            return {"valid": False, "checked": len(records), "broken_index": idx}
+        prev = expected_hash
+    return {"valid": True, "checked": len(records), "head_hash": prev}
+
+
 # ---------------------------------------------------------------------------
 # 7. Atomic GOFE.exe Schema: 2 Export (Strictly Compatible with Workspace.cs L52)
 # ---------------------------------------------------------------------------
@@ -999,7 +1014,7 @@ def export_v3_atomic_for_gofe(
     for d in (inbox_dir, sidecar_dir, bpmn_dir):
         d.mkdir(parents=True, exist_ok=True)
 
-    safe_id = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in case_id)
+    safe_id = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in case_id) or "GALDRAZ_CASE"
     now_iso = datetime.now(timezone.utc).isoformat()
 
     # Exact Schema: 2 structure accepted by Pablo's GOFE.exe Workspace.cs Line 52
@@ -1059,10 +1074,135 @@ def export_v3_atomic_for_gofe(
 # ---------------------------------------------------------------------------
 # 8. Boardroom-Grade ReportLab PDF Generator (Stage 0 Overview & Stage 1 Report)
 # ---------------------------------------------------------------------------
+def _pdf_escape_winansi(text: Any) -> bytes:
+    raw = (
+        str(text or "")
+        .replace("\u2014", "-")
+        .replace("\u2013", "-")
+        .replace("\u2022", "*")
+        .replace("\u2192", "->")
+    )
+    encoded = raw.encode("cp1252", errors="replace")
+    out = bytearray()
+    for b in encoded:
+        if b in (0x28, 0x29, 0x5C):  # '(', ')', '\\'
+            out.append(0x5C)
+        out.append(b)
+    return bytes(out)
+
+
+def _render_pure_python_overview_pdf(overview: Dict[str, Any]) -> bytes:
+    """Zero-dependency stdlib PDF-1.4 renderer for WebAssembly / Pyodide runtimes without ReportLab."""
+    ops: List[bytes] = []
+
+    # Top dark header bar
+    ops.append(b"0.06 0.09 0.16 rg 50 760 495 44 re f")
+    ops.append(b"BT /F2 8 Tf 0.58 0.64 0.72 rg 62 790 Td (GALDRAZ | SOLUTIONS ENGINEERING) Tj ET")
+    ops.append(b"BT /F2 15 Tf 1 1 1 rg 62 770 Td (Preliminary Operational Overview) Tj ET")
+
+    meta_line = (
+        f"Company: {overview.get('company_name', 'N/A')}  |  "
+        f"Archetype: {overview.get('archetype_name', 'N/A')}  |  "
+        f"Country: {overview.get('country', 'N/A')}  |  "
+        f"Vital Score: {overview.get('general_vital_score', 'N/A')}/100 ({overview.get('vital_band', '')})"
+    )
+    ops.append(b"BT /F1 9 Tf 0.28 0.33 0.41 rg 50 742 Td (" + _pdf_escape_winansi(meta_line) + b") Tj ET")
+    ops.append(b"0.80 0.84 0.88 RG 0.6 w 50 734 m 545 734 l S")
+
+    y = 714
+
+    def _draw_line(txt: str, bold: bool = False, size: int = 9, indent: int = 50, color: bytes = b"0.12 0.16 0.23") -> None:
+        nonlocal y
+        if y < 65:
+            return
+        font = b"/F2" if bold else b"/F1"
+        ops.append(
+            b"BT " + font + f" {size} Tf ".encode("ascii") + color + f" rg {indent} {y} Td (".encode("ascii")
+            + _pdf_escape_winansi(txt) + b") Tj ET"
+        )
+        y -= size + 5
+
+    _draw_line("1. Reported Symptoms & Indicative Severity by Department", bold=True, size=11, color=b"0.12 0.23 0.54")
+    reported = overview.get("reported_symptoms") or []
+    if not reported:
+        _draw_line("* No RED/ORANGE areas flagged (GREEN baseline across active departments)", indent=58)
+    else:
+        for item in reported:
+            head = (
+                f"* {item.get('department_name', '')} "
+                f"(Staff: {item.get('branch_headcount', 0)} | Indicative Severity: {item.get('indicative_severity', '')})"
+            )
+            _draw_line(head, bold=True, size=9, indent=58)
+            sym_str = ", ".join(item.get("reported_symptoms") or ["None listed"])
+            for wrapped in textwrap.wrap(f"Symptoms: {sym_str}", width=88):
+                _draw_line(wrapped, bold=False, size=8, indent=68, color=b"0.28 0.33 0.41")
+
+    y -= 6
+    _draw_line("2. Initial Hypotheses", bold=True, size=11, color=b"0.12 0.23 0.54")
+    for hyp in overview.get("initial_hypotheses") or []:
+        for idx_w, wrapped in enumerate(textwrap.wrap(str(hyp), width=88)):
+            prefix = "* " if idx_w == 0 else "  "
+            _draw_line(prefix + wrapped, size=9, indent=58)
+
+    y -= 6
+    _draw_line("3. Next Step & Scope Discipline", bold=True, size=11, color=b"0.12 0.23 0.54")
+    for wrapped in textwrap.wrap(str(overview.get("cta_note", "")), width=90):
+        _draw_line(wrapped, size=9, indent=58)
+
+    stream_bytes = b"\n".join(ops)
+    objects: List[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+        f"<< /Length {len(stream_bytes)} >>\nstream\n".encode("ascii") + stream_bytes + b"\nendstream",
+        b"<< /Title (Preliminary Operational Overview) /Author (Galdraz | Solutions Engineering) /Creator (Galdraz Triage v3) /Producer (Galdraz Triage v3 Pure-Python PDF-1.4) >>",
+    ]
+
+    buf = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets: List[int] = []
+    for idx_obj, body in enumerate(objects, start=1):
+        offsets.append(len(buf))
+        buf.extend(f"{idx_obj} 0 obj\n".encode("ascii"))
+        buf.extend(body)
+        buf.extend(b"\nendobj\n")
+
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    buf.extend(b"0000000000 65535 f \n")
+    for off in offsets:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R /Info 7 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(buf)
+
+
 def render_preliminary_overview_pdf(overview: Dict[str, Any]) -> bytes:
-    """Render a crisp 1-page client-facing Preliminary Operational Overview PDF (zero keep-out leaks)."""
+    """Render a crisp 1-page client-facing Preliminary Operational Overview PDF (zero keep-out leaks).
+    Uses ReportLab when installed, with automatic stdlib PDF-1.4 fallback in WebAssembly / Pyodide."""
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+        from reportlab.lib.units import mm
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    except ImportError:
+        return _render_pure_python_overview_pdf(overview)
+
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm)
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=18 * mm,
+        rightMargin=18 * mm,
+        topMargin=16 * mm,
+        bottomMargin=16 * mm,
+        title="Preliminary Operational Overview",
+        author="Galdraz | Solutions Engineering",
+        creator="Galdraz Triage v3",
+    )
     styles = getSampleStyleSheet()
     title_st = ParagraphStyle("GTitle", parent=styles["Heading1"], fontSize=16, textColor=colors.HexColor("#0F172A"), spaceAfter=4)
     sub_st = ParagraphStyle("GSub", parent=styles["Normal"], fontSize=9.5, textColor=colors.HexColor("#475569"), spaceAfter=10)
@@ -1093,7 +1233,7 @@ def render_preliminary_overview_pdf(overview: Dict[str, Any]) -> bytes:
     if len(rows) == 1:
         rows.append(["No RED/ORANGE areas flagged", "—", "GREEN", "—"])
 
-    tbl = Table(rows, colWidths=[44 * mm, 16 * mm, 32 * mm, 82 * mm])
+    tbl = Table(rows, colWidths=[44 * mm, 16 * mm, 31 * mm, 81 * mm])
     tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),

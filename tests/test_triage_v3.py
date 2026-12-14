@@ -200,3 +200,89 @@ def test_auto_vital_score_from_symptom_count_and_cumulative_stage3_ledger():
     s3 = client.post("/api/v3/seed-stage3", json={"stage0": stage0, "stage2": s2}).json()
     assert s3["cumulative_baseline"]["stage0_vital_score"] == vt["general_vital_score"]
     assert len(s3["treatment_ledger"]) >= 1
+
+
+def test_epistemic_h1_reportlab_free_import_and_pure_python_pdf_fallback(monkeypatch):
+    """Epistemic Gate h1 KILL_CONDITION: triage_v3 works and renders valid A4 PDF-1.4 bytes without reportlab."""
+    import re
+    import sys
+
+    overview = {
+        "company_name": "Nordic Cloud AB",
+        "archetype_name": "B2B SaaS",
+        "country": "SE",
+        "general_vital_score": 68.5,
+        "vital_band": "Moderate Operational Friction",
+        "reported_symptoms": [
+            {
+                "department_name": "Sales & Commercial",
+                "branch_headcount": 10,
+                "indicative_severity": "RED",
+                "reported_symptoms": ["Incomplete order/scope handoff to delivery"],
+            }
+        ],
+        "initial_hypotheses": ["Indicative friction concentrated in Sales & Commercial."],
+        "cta_note": "Preliminary reading only; verified findings require formal PRD-001 Assessment.",
+    }
+
+    # 1. Verify ReportLab path embeds sterile metadata and zero Windows user paths
+    rl_pdf = tv3.render_preliminary_overview_pdf(overview)
+    assert rl_pdf[:4] == b"%PDF"
+    assert b"C:\\Users\\" not in rl_pdf
+
+    # 2. Block reportlab in sys.modules to simulate clean Pyodide CPython WASM sandbox
+    for mod_name in list(sys.modules):
+        if mod_name == "reportlab" or mod_name.startswith("reportlab."):
+            monkeypatch.setitem(sys.modules, mod_name, None)
+    monkeypatch.setitem(sys.modules, "reportlab", None)
+
+    wasm_pdf = tv3.render_preliminary_overview_pdf(overview)
+    assert wasm_pdf.startswith(b"%PDF-1.4")
+    assert b"/MediaBox [0 0 595 842]" in wasm_pdf
+    assert b"/Author (Galdraz | Solutions Engineering)" in wasm_pdf
+    assert b"Preliminary Operational Overview" in wasm_pdf
+    assert not re.search(rb"[A-Za-z]:\\Users\\", wasm_pdf)
+
+
+def test_epistemic_h2_h3_h4_pages_demo_builder_and_hash_chain_tamper_detection(tmp_path: Path):
+    """Verify static GitHub Pages bundle (h2 subpath assets, h3 unmodified Python bundle, VR-007<=59 cap, h4 tamper check)."""
+    import re
+    from apps.triage_v3.build_pages_demo import build_pages_demo
+
+    out_site = tmp_path / "_site"
+    manifest = build_pages_demo(out_site)
+    assert len(manifest["bundle_sha256"]) == 64
+    assert (out_site / "index.html").exists()
+    assert (out_site / ".nojekyll").exists()
+    assert (out_site / "triage_v3" / "index.html").exists()
+    assert (out_site / "apps" / "triage_v3" / "index.html").exists()
+    assert (out_site / "static" / "demo_runtime.js").exists()
+    assert (out_site / "static" / "vendor" / "bpmn-navigated-viewer.min.js").exists()
+
+    # h2: Zero root-relative /static/ paths in built index.html
+    html = (out_site / "index.html").read_text(encoding="utf-8")
+    assert 'src="/static/' not in html
+    assert 'href="/static/' not in html
+    assert '<script src="static/vendor/bpmn-navigated-viewer.min.js"></script>' in html
+    assert '<script src="static/demo_runtime.js"></script>' in html
+
+    # h3: Exact SHA-256 match between bundled Python files and repo files + VR-007 <= 59.0 cap on demo leads
+    bundle = json.loads((out_site / "py_bundle.json").read_text(encoding="utf-8"))
+    assert set(bundle["files"].keys()) == {"__init__.py", "triage_engine.py", "catalog_en.json", "archetypes.py", "triage_v3.py"}
+    runtime_js = (out_site / "static" / "demo_runtime.js").read_text(encoding="utf-8")
+    scores = [float(x) for x in re.findall(r"vr007_score:\s*([0-9]+(?:\.[0-9]+)?)", runtime_js)]
+    assert len(scores) >= 4
+    assert all(s <= 59.0 for s in scores)
+
+    # h4: Hash-chain verification detects tampered record in local storage
+    h1 = tv3.compute_approval_hash("CASE-1", "RESCOPE_PRD001_FOCUSED", "Erik", "Ref-1", "2026-12-14T10:00:00+00:00", "GENESIS")
+    h2 = tv3.compute_approval_hash("CASE-1", "ACCEPTANCE_S1_CLOSURE", "Erik", "Ref-2", "2026-12-14T11:00:00+00:00", h1)
+    chain = [
+        {"case_id": "CASE-1", "action_type": "RESCOPE_PRD001_FOCUSED", "approver_name": "Erik", "written_reference": "Ref-1", "timestamp_utc": "2026-12-14T10:00:00+00:00", "prev_hash": "GENESIS", "record_hash": h1},
+        {"case_id": "CASE-1", "action_type": "ACCEPTANCE_S1_CLOSURE", "approver_name": "Erik", "written_reference": "Ref-2", "timestamp_utc": "2026-12-14T11:00:00+00:00", "prev_hash": h1, "record_hash": h2},
+    ]
+    assert tv3.verify_approval_chain(chain)["valid"] is True
+    chain[0]["approver_name"] = "Tampered Actor"
+    tampered = tv3.verify_approval_chain(chain)
+    assert tampered["valid"] is False
+    assert tampered["broken_index"] == 0
